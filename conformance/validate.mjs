@@ -5,8 +5,9 @@
 //   1. Every software-factory.yaml and resource file under examples/ against
 //      schema/csfs-0.1.schema.json (root schema, or the matching $defs entry).
 //   2. examples/evidence-record.json: the DSSE envelope against
-//      schema/evidence-0.1.schema.json, and its decoded payload against that
-//      schema's $defs/statement (SPEC.md section 7).
+//      schema/evidence-0.1.schema.json, its signature against a public key
+//      in conformance/keys/, and its decoded payload against that schema's
+//      $defs/statement (SPEC.md section 7).
 //   3. Every fixture under conformance/valid/ (must pass) and
 //      conformance/invalid/ (must fail) against the schema named by its
 //      filename prefix: "<schemaRef>--description.ext", where schemaRef is
@@ -21,6 +22,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
 import yaml from "js-yaml";
 import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
@@ -34,6 +36,46 @@ function loadJson(path) {
 const csfsSchema = loadJson(join(ROOT, "schema", "csfs-0.1.schema.json"));
 const evidenceSchema = loadJson(join(ROOT, "schema", "evidence-0.1.schema.json"));
 const expectations = loadJson(join(ROOT, "conformance", "invalid", "expectations.json"));
+
+// Public keys an evidence record's DSSE signature can be verified against
+// (SPEC.md section 7). Each file is a PEM public key with a leading
+// "# keyid: <id>" comment line naming the keyid it answers for; only the
+// public half ever lives in this repository.
+const KEYS_DIR = join(ROOT, "conformance", "keys");
+const publicKeys = {};
+for (const filename of readdirSync(KEYS_DIR)) {
+  if (!filename.endsWith(".pub")) continue;
+  const pem = readFileSync(join(KEYS_DIR, filename), "utf8");
+  const m = pem.match(/^#\s*keyid:\s*(\S+)/m);
+  if (!m) throw new Error(`${filename}: missing a "# keyid: <id>" header comment`);
+  publicKeys[m[1]] = crypto.createPublicKey(pem);
+}
+
+// DSSE's Pre-Authentication Encoding (PAE); see
+// https://github.com/secure-systems-lab/dsse#signature-definition.
+function dssePae(payloadType, bodyBytes) {
+  const typeBytes = Buffer.from(payloadType, "utf8");
+  return Buffer.concat([
+    Buffer.from(`DSSEv1 ${typeBytes.length} `, "utf8"),
+    typeBytes,
+    Buffer.from(` ${bodyBytes.length} `, "utf8"),
+    bodyBytes,
+  ]);
+}
+
+function verifyEnvelopeSignatures(doc) {
+  const bodyBytes = Buffer.from(doc.payload, "base64");
+  const message = dssePae(doc.payloadType, bodyBytes);
+  for (const signature of doc.signatures) {
+    const key = publicKeys[signature.keyid];
+    if (!key) return { ok: false, reason: `no known public key for keyid "${signature.keyid}" (see conformance/keys/)` };
+    const sigBytes = Buffer.from(signature.sig, "base64");
+    if (!crypto.verify(null, message, key, sigBytes)) {
+      return { ok: false, reason: `signature by keyid "${signature.keyid}" does not verify against the DSSE pre-authentication encoding of payload` };
+    }
+  }
+  return { ok: true };
+}
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
@@ -50,14 +92,21 @@ function getValidator(schemaRef) {
 }
 
 // An "evidence" document is a DSSE envelope: validate the envelope itself,
-// then base64-decode payload and validate the decoded JSON against
-// $defs/statement. Both steps must pass for the record as a whole to be
-// valid; either one failing is reported with that step's errors.
+// cryptographically verify every listed signature over the DSSE
+// pre-authentication encoding of payload (SPEC.md section 7 requires a
+// signed record, not just one shaped like one), then base64-decode payload
+// and validate the decoded JSON against $defs/statement. All three steps
+// must pass for the record as a whole to be valid; whichever fails first is
+// reported with that step's errors, so a fixture can isolate one violation.
 function validateEvidence(doc) {
   const envelopeValidate = getValidator("evidence");
   const envelopeValid = envelopeValidate(doc);
   if (!envelopeValid) {
     return { valid: false, errors: envelopeValidate.errors, step: "envelope" };
+  }
+  const sigResult = verifyEnvelopeSignatures(doc);
+  if (!sigResult.ok) {
+    return { valid: false, errors: [{ message: sigResult.reason, keyword: "signature-verification", instancePath: "/signatures" }], step: "signature" };
   }
   let statement;
   try {
@@ -85,6 +134,17 @@ function readFrontmatter(path) {
   const match = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
   if (!match) throw new Error(`${path}: missing YAML frontmatter fence`);
   return yaml.load(match[1]) ?? {};
+}
+
+// The Markdown body after the frontmatter fence. SPEC.md section 2.1
+// requires evaluator.md's body (the grading rubric) to be non-empty; that
+// text is no part of the YAML frontmatter the schema validates, so it needs
+// its own check (see the "Markdown body content" pass below).
+function readBody(path) {
+  const text = readFileSync(path, "utf8");
+  const match = text.match(/^---\r?\n[\s\S]*?\r?\n---\r?\n?([\s\S]*)$/);
+  if (!match) throw new Error(`${path}: missing YAML frontmatter fence`);
+  return match[1];
 }
 
 function readDoc(path) {
@@ -115,7 +175,12 @@ function injectCanary(value, key) {
       for (const [k, v] of Object.entries(value)) out[k] = injectCanary(v, null);
       return out;
     }
-    const out = { "x-conformance-canary": true };
+    // A string value, not a boolean: some open maps this walk still enters
+    // (e.g. statement.subject[].digest, mcpServerEntry.env) constrain their
+    // values to strings; a string canary passes there too, while still
+    // exercising the real target of this check, an unknown key on an
+    // otherwise-closed object.
+    const out = { "x-conformance-canary": "canary" };
     for (const [k, v] of Object.entries(value)) out[k] = injectCanary(v, k);
     return out;
   }
@@ -123,6 +188,7 @@ function injectCanary(value, key) {
 }
 
 const canaryTargets = [];
+const bodyNonEmptyTargets = [];
 
 let passCount = 0;
 let failCount = 0;
@@ -203,6 +269,7 @@ function walkExampleTree(exampleDir) {
         continue;
       }
       check(`${basename(exampleDir)}/${dir}/${entry.name}/${filename}`, schemaRef, readDoc(p), true);
+      if (filename === "evaluator.md") bodyNonEmptyTargets.push({ label: `${basename(exampleDir)}/${dir}/${entry.name}/${filename}`, path: p, expectNonEmpty: true });
     }
   }
 
@@ -273,22 +340,46 @@ check("evidence-record.json", "evidence", readDoc(evidencePath), true);
 console.log("\n== conformance/valid/ ==");
 for (const filename of readdirSync(join(ROOT, "conformance", "valid")).sort()) {
   const schemaRef = filename.split("--")[0];
-  const doc = readDoc(join(ROOT, "conformance", "valid", filename));
+  const path = join(ROOT, "conformance", "valid", filename);
+  const doc = readDoc(path);
   check(filename, schemaRef, doc, true);
+  if (filename.endsWith(".md")) bodyNonEmptyTargets.push({ label: `conformance/valid/${filename}`, path, expectNonEmpty: true });
 }
 
 console.log("\n== conformance/invalid/ ==");
 for (const filename of readdirSync(join(ROOT, "conformance", "invalid")).sort()) {
   if (filename === "expectations.json") continue;
   const schemaRef = filename.split("--")[0];
-  const doc = readDoc(join(ROOT, "conformance", "invalid", filename));
+  const path = join(ROOT, "conformance", "invalid", filename);
+  const doc = readDoc(path);
   const expected = expectations[filename];
   if (!expected) {
     failCount++;
     console.log(`  FAIL ${filename}: no entry in conformance/invalid/expectations.json`);
     continue;
   }
+  if (Object.prototype.hasOwnProperty.call(expected, "bodyNonEmpty")) {
+    // This fixture's frontmatter is intentionally schema-valid (per SPEC.md,
+    // a runtime should isolate the violation under test); the violation is
+    // in the Markdown body, which the dedicated pass below checks.
+    check(filename, schemaRef, doc, true);
+    bodyNonEmptyTargets.push({ label: `conformance/invalid/${filename}`, path, expectNonEmpty: expected.bodyNonEmpty });
+    continue;
+  }
   check(filename, schemaRef, doc, false, expected);
+}
+
+console.log("\n== Markdown body content ==");
+for (const { label, path, expectNonEmpty } of bodyNonEmptyTargets) {
+  const nonEmpty = readBody(path).trim().length > 0;
+  const ok = nonEmpty === expectNonEmpty;
+  if (ok) {
+    passCount++;
+    console.log(`  ok   ${label} (body ${expectNonEmpty ? "non-empty" : "correctly empty"})`);
+  } else {
+    failCount++;
+    console.log(`  FAIL ${label}: expected body ${expectNonEmpty ? "non-empty" : "empty"}, got ${nonEmpty ? "non-empty" : "empty"}`);
+  }
 }
 
 console.log("\n== x- extension canary ==");

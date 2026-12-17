@@ -1,0 +1,8 @@
+# CSFS conformance TEST KEY -- DO NOT USE FOR ANYTHING REAL
+# Throwaway Ed25519 keypair generated solely to sign the example and
+# fixture evidence records under examples/ and conformance/. The
+# matching private key is NOT committed to this repository.
+# keyid: example-ed25519-01
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAEswQucuzKoHEvsi/ZBlHHAXHot3/8cXW1e1wceqwOA4=
+-----END PUBLIC KEY-----

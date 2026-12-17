@@ -1,0 +1,7 @@
+description: Declares a Linux image but also a macOS block, which Linux forbids.
+platform:
+  os: linux
+  linux:
+    image: node:22-bookworm
+  mac:
+    version: "15.1"

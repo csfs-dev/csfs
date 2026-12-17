@@ -119,7 +119,7 @@
         "args": { "type": "array", "items": { "type": "string" } },
         "env": { "type": "object", "additionalProperties": { "type": "string" } },
         "url": { "type": "string", "pattern": "^\\s*[hH][tT][tT][pP][sS]?://[^/\\s]+" },
-        "headers": { "type": "object", "additionalProperties": { "type": "string" } }
+        "headers": { "type": "object", "propertyNames": { "$ref": "#/$defs/httpHeaderName" }, "additionalProperties": { "type": "string" } }
       },
       "oneOf": [{ "required": ["command"] }, { "required": ["url"] }]
     },
@@ -460,6 +460,11 @@
     "credentialBearingHeader": {
       "not": { "pattern": "^(?:[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Oo][Oo][Kk][Ii][Ee])$" }
     },
+    "httpHeaderName": {
+      "type": "string",
+      "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$",
+      "description": "An HTTP header-field name per RFC 9110 section 5.1's token syntax."
+    },
     "webhook": {
       "type": "object",
       "required": ["secretName"],
@@ -471,8 +476,8 @@
         "signatureScheme": { "$ref": "#/$defs/nonEmptyString" },
         "secretName": { "$ref": "#/$defs/secretName" },
         "deliveryIdHeader": {
-          "allOf": [{ "$ref": "#/$defs/nonEmptyString" }, { "$ref": "#/$defs/credentialBearingHeader" }],
-          "description": "MUST NOT name a header that carries credentials, such as Authorization or Cookie (SPEC.md section 2.5)."
+          "allOf": [{ "$ref": "#/$defs/httpHeaderName" }, { "$ref": "#/$defs/credentialBearingHeader" }],
+          "description": "MUST be a valid HTTP header-field name and MUST NOT name a header that carries credentials, such as Authorization or Cookie (SPEC.md section 2.5)."
         },
         "enabled": { "type": "boolean", "default": true }
       },

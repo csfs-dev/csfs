@@ -1,0 +1,3 @@
+description: Windows sandbox for .NET builds.
+platform:
+  os: windows

@@ -1,0 +1,6 @@
+csfsVersion: "0.1"
+name: fixture-neither
+repositories:
+  - owner: acme
+    name: widget
+agentDefaults: {}

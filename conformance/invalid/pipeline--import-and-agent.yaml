@@ -1,0 +1,11 @@
+import:
+  source: git+https://example.com/shared-pipelines.git
+  version: "1.0.0"
+agent: lead
+start:
+  to: a
+stages:
+  a:
+    agent: lead
+    prompt: Do the work.
+    to: end

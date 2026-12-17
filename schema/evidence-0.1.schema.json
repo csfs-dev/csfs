@@ -9,7 +9,7 @@
   "patternProperties": { "^x-": {} },
   "properties": {
     "payloadType": { "const": "application/vnd.in-toto+json" },
-    "payload": { "type": "string", "contentEncoding": "base64", "description": "Base64-encoding of the UTF-8 JSON text of the in-toto Statement described by $defs/statement." },
+    "payload": { "allOf": [{ "$ref": "#/$defs/base64" }], "contentEncoding": "base64", "description": "Base64-encoding of the UTF-8 JSON text of the in-toto Statement described by $defs/statement." },
     "signatures": {
       "type": "array",
       "minItems": 1,
@@ -20,12 +20,16 @@
         "patternProperties": { "^x-": {} },
         "properties": {
           "keyid": { "type": "string", "minLength": 1 },
-          "sig": { "type": "string", "minLength": 1, "description": "Base64-encoded signature over the DSSE pre-authentication encoding of the payload. A draft or example record MUST mark a non-real value clearly, e.g. 'EXAMPLE-NOT-A-REAL-SIGNATURE'." }
+          "sig": { "allOf": [{ "$ref": "#/$defs/base64" }], "description": "Base64-encoded signature over the DSSE pre-authentication encoding of the payload." }
         }
       }
     }
   },
   "$defs": {
+    "base64": {
+      "type": "string",
+      "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=|[A-Za-z0-9+/]{4})$"
+    },
     "statement": {
       "title": "The decoded in-toto Statement carried in payload",
       "type": "object",

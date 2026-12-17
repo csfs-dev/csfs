@@ -1,0 +1,23 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [{ "name": "commit", "digest": { "gitCommit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }],
+  "predicateType": "https://csfs.dev/evidence/v0.1",
+  "predicate": {
+    "factory": { "name": "fixture", "csfsVersion": "0.1" },
+    "run": { "id": "r1", "startedAt": "2026-01-01T00:00:00Z", "endedAt": "2026-01-01T00:05:00Z" },
+    "agent": { "name": "implement", "role": "implement", "model": "claude-sonnet-4-6" },
+    "stage": "design",
+    "approvals": [
+      {
+        "name": "design_signoff",
+        "kind": "design",
+        "approvers": [
+          { "id": "gh:acme-eng/jmartin", "name": "J. Martin", "decidedAt": "2026-01-01T00:03:00Z" }
+        ]
+      }
+    ],
+    "checks": [],
+    "cost": { "inputTokens": 100, "outputTokens": 10, "retries": 0 },
+    "changeRefs": { "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository": { "owner": "acme", "name": "widget" } }
+  }
+}

@@ -1,0 +1,7 @@
+csfsVersion: "0.2"
+name: fixture-wrong-version
+repositories:
+  - owner: acme
+    name: widget
+agentDefaults:
+  model: claude-sonnet-4-6
