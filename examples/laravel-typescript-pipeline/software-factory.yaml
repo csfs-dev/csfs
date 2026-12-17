@@ -37,7 +37,7 @@ pipeline:
       to:
         - stage: spec
           when: A spec is needed, or the requester asked for one.
-        - stage: implement
+        - stage: design
           when: Well-defined single-service change, no spec needed.
 
     spec:
@@ -53,21 +53,32 @@ pipeline:
       to:
         - stage: spec
           when: The spec gate returned 'revise' with feedback.
-        - stage: implement
+        - stage: design
           when: The spec gate returned 'approved'.
 
-    implement:
+    design:
       agent: implement
       inputs: Triage context and approved spec document, if one was produced.
-      outputs: Pull request URL and test verification summary.
+      outputs: Design note covering any schema or API shape the change introduces.
       prompt:
-        file: stages/implement.md
+        file: stages/design.md
       approvals:
         design_signoff:
           kind: design
           when: The change modifies a database schema or a public API contract.
           prompt: Review the schema or API change and confirm it is safe to build.
           outputs: "'approved' to proceed, or 'revise' with feedback."
+      to:
+        - stage: design
+          when: The design gate opened and returned 'revise' with feedback.
+        - stage: implement
+
+    implement:
+      agent: implement
+      inputs: Triage context, approved spec document, and the design note, if either was produced.
+      outputs: Pull request URL and test verification summary.
+      prompt:
+        file: stages/implement.md
       checks:
         lint:
           command: [composer, run, lint]

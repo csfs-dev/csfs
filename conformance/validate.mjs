@@ -4,11 +4,17 @@
 // Validates:
 //   1. Every software-factory.yaml and resource file under examples/ against
 //      schema/csfs-0.1.schema.json (root schema, or the matching $defs entry).
-//   2. examples/evidence-record.json against schema/evidence-0.1.schema.json.
+//   2. examples/evidence-record.json: the DSSE envelope against
+//      schema/evidence-0.1.schema.json, and its decoded payload against that
+//      schema's $defs/statement (SPEC.md section 7).
 //   3. Every fixture under conformance/valid/ (must pass) and
 //      conformance/invalid/ (must fail) against the schema named by its
 //      filename prefix: "<schemaRef>--description.ext", where schemaRef is
-//      "root", "evidence", or a schema.$defs key (e.g. "agent", "stage").
+//      "root", "evidence", "statement", or a schema.$defs key (e.g. "agent",
+//      "stage"). For conformance/invalid/, conformance/invalid/expectations.json
+//      additionally names the error every fixture must fail WITH, so a
+//      fixture that fails for the wrong reason is itself reported as a
+//      failure (not just "did it fail").
 //
 // Exits non-zero if any expectation is not met.
 
@@ -27,18 +33,51 @@ function loadJson(path) {
 
 const csfsSchema = loadJson(join(ROOT, "schema", "csfs-0.1.schema.json"));
 const evidenceSchema = loadJson(join(ROOT, "schema", "evidence-0.1.schema.json"));
+const expectations = loadJson(join(ROOT, "conformance", "invalid", "expectations.json"));
 
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 addFormats(ajv);
 ajv.addSchema(csfsSchema, "csfs");
 ajv.addSchema(evidenceSchema, "evidence");
 
-function validatorFor(schemaRef) {
+function getValidator(schemaRef) {
   if (schemaRef === "root") return ajv.getSchema("csfs");
   if (schemaRef === "evidence") return ajv.getSchema("evidence");
+  if (schemaRef === "statement") return ajv.getSchema("evidence#/$defs/statement");
   const v = ajv.getSchema(`csfs#/$defs/${schemaRef}`);
   if (!v) throw new Error(`No schema $defs entry named "${schemaRef}"`);
   return v;
+}
+
+// An "evidence" document is a DSSE envelope: validate the envelope itself,
+// then base64-decode payload and validate the decoded JSON against
+// $defs/statement. Both steps must pass for the record as a whole to be
+// valid; either one failing is reported with that step's errors.
+function validateEvidence(doc) {
+  const envelopeValidate = getValidator("evidence");
+  const envelopeValid = envelopeValidate(doc);
+  if (!envelopeValid) {
+    return { valid: false, errors: envelopeValidate.errors, step: "envelope" };
+  }
+  let statement;
+  try {
+    statement = JSON.parse(Buffer.from(doc.payload, "base64").toString("utf8"));
+  } catch (e) {
+    return { valid: false, errors: [{ message: `payload did not decode to JSON: ${e.message}`, keyword: "payload-decode", instancePath: "/payload" }], step: "payload-decode" };
+  }
+  const statementValidate = getValidator("statement");
+  const statementValid = statementValidate(statement);
+  if (!statementValid) {
+    return { valid: false, errors: statementValidate.errors, step: "statement" };
+  }
+  return { valid: true, errors: null, step: null };
+}
+
+function validateDoc(schemaRef, doc) {
+  if (schemaRef === "evidence") return validateEvidence(doc);
+  const validate = getValidator(schemaRef);
+  const valid = validate(doc);
+  return { valid, errors: valid ? null : validate.errors, step: null };
 }
 
 function readFrontmatter(path) {
@@ -54,26 +93,80 @@ function readDoc(path) {
   return yaml.load(readFileSync(path, "utf8"));
 }
 
+// ---- x- extension canary (SPEC.md section 2.3 / 9; blocking issue #5) ----
+// Every closed schema object must still accept an unknown "x-" key. The
+// static schema audit (see the PR description) checks the schema itself;
+// this re-checks it against real documents. DICT_KEYS are the few fields
+// whose value is a dictionary keyed by a resource name the author chose
+// (a stage name, a secret name, ...): injecting a new key there would add a
+// bogus entry to that dictionary, not probe a closed object, so injection
+// skips the dictionary's own key set and resumes one level down, inside
+// each entry's value (which is itself a closed object and a fair target).
+// This does not re-descend through a second layer of nesting inside an
+// entry's value (relevant only to params/staffing/gateOverrides' nested
+// maps, which no current fixture or example exercises).
+const DICT_KEYS = new Set(["mcpServers", "params", "map", "stages", "staffing", "agents", "gateOverrides", "approvals", "checks"]);
+
+function injectCanary(value, key) {
+  if (Array.isArray(value)) return value.map((v) => injectCanary(v, key));
+  if (value && typeof value === "object") {
+    if (key !== null && DICT_KEYS.has(key)) {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) out[k] = injectCanary(v, null);
+      return out;
+    }
+    const out = { "x-conformance-canary": true };
+    for (const [k, v] of Object.entries(value)) out[k] = injectCanary(v, k);
+    return out;
+  }
+  return value;
+}
+
+const canaryTargets = [];
+
 let passCount = 0;
 let failCount = 0;
-const failures = [];
 
-function check(label, schemaRef, doc, expectValid) {
-  const validate = validatorFor(schemaRef);
-  const valid = validate(doc);
-  const ok = expectValid ? valid : !valid;
-  if (ok) {
-    passCount++;
-    console.log(`  ok   ${label}  [${schemaRef}]`);
-  } else {
-    failCount++;
-    const detail = expectValid
-      ? ajv.errorsText(validate.errors, { separator: "\n         " })
-      : "expected validation to fail, but it passed";
-    failures.push(`${label} [${schemaRef}]: ${detail}`);
-    console.log(`  FAIL ${label}  [${schemaRef}]`);
-    console.log(`         ${detail}`);
+function errorsMatch(errors, expected) {
+  if (!expected) return true;
+  return errors.some((e) => {
+    const keywordOk = !expected.keyword || e.keyword === expected.keyword;
+    const pathOk = !expected.instancePathIncludes || (e.instancePath || "").includes(expected.instancePathIncludes);
+    const schemaPathOk = !expected.schemaPathIncludes || (e.schemaPath || "").includes(expected.schemaPathIncludes);
+    return keywordOk && pathOk && schemaPathOk;
+  });
+}
+
+function check(label, schemaRef, doc, expectValid, expectedError) {
+  const { valid, errors } = validateDoc(schemaRef, doc);
+  if (expectValid) {
+    if (valid) {
+      passCount++;
+      console.log(`  ok   ${label}  [${schemaRef}]`);
+      if (schemaRef !== "evidence") canaryTargets.push({ label, schemaRef, doc });
+    } else {
+      failCount++;
+      console.log(`  FAIL ${label}  [${schemaRef}]`);
+      console.log(`         ${ajv.errorsText(errors, { separator: "\n         " })}`);
+    }
+    return;
   }
+  // expectValid === false: the fixture must fail, and (if expectations.json
+  // names one) must fail for the specific reason named there.
+  if (valid) {
+    failCount++;
+    console.log(`  FAIL ${label}  [${schemaRef}]: expected validation to fail, but it passed`);
+    return;
+  }
+  if (!errorsMatch(errors, expectedError)) {
+    failCount++;
+    console.log(`  FAIL ${label}  [${schemaRef}]: failed, but not for the expected reason`);
+    console.log(`         expected: ${JSON.stringify(expectedError)}`);
+    console.log(`         actual:   ${ajv.errorsText(errors, { separator: "\n                   " })}`);
+    return;
+  }
+  passCount++;
+  console.log(`  ok   ${label}  [${schemaRef}]  (correctly rejected: ${expectedError ? JSON.stringify(expectedError) : "unspecified reason"})`);
 }
 
 // ---- 1 & 2: examples/ ----
@@ -177,13 +270,38 @@ const evidencePath = join(examplesDir, "evidence-record.json");
 check("evidence-record.json", "evidence", readDoc(evidencePath), true);
 
 // ---- 3: conformance/valid and conformance/invalid ----
-for (const [dir, expectValid] of [["valid", true], ["invalid", false]]) {
-  console.log(`\n== conformance/${dir}/ ==`);
-  const base = join(ROOT, "conformance", dir);
-  for (const filename of readdirSync(base).sort()) {
-    const schemaRef = filename.split("--")[0];
-    const doc = readDoc(join(base, filename));
-    check(filename, schemaRef, doc, expectValid);
+console.log("\n== conformance/valid/ ==");
+for (const filename of readdirSync(join(ROOT, "conformance", "valid")).sort()) {
+  const schemaRef = filename.split("--")[0];
+  const doc = readDoc(join(ROOT, "conformance", "valid", filename));
+  check(filename, schemaRef, doc, true);
+}
+
+console.log("\n== conformance/invalid/ ==");
+for (const filename of readdirSync(join(ROOT, "conformance", "invalid")).sort()) {
+  if (filename === "expectations.json") continue;
+  const schemaRef = filename.split("--")[0];
+  const doc = readDoc(join(ROOT, "conformance", "invalid", filename));
+  const expected = expectations[filename];
+  if (!expected) {
+    failCount++;
+    console.log(`  FAIL ${filename}: no entry in conformance/invalid/expectations.json`);
+    continue;
+  }
+  check(filename, schemaRef, doc, false, expected);
+}
+
+console.log("\n== x- extension canary ==");
+for (const { label, schemaRef, doc } of canaryTargets) {
+  const mutated = injectCanary(doc, null);
+  const { valid, errors } = validateDoc(schemaRef, mutated);
+  if (valid) {
+    passCount++;
+    console.log(`  ok   ${label}  [${schemaRef}] (still valid with x- keys injected)`);
+  } else {
+    failCount++;
+    console.log(`  FAIL ${label}  [${schemaRef}]: rejected a document after injecting "x-conformance-canary" into every eligible object`);
+    console.log(`         ${ajv.errorsText(errors, { separator: "\n         " })}`);
   }
 }
 

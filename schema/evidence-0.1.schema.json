@@ -2,150 +2,206 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://csfs.dev/schema/evidence-0.1.schema.json",
   "title": "CSFS evidence record (0.1)",
-  "description": "An in-toto Attestation Statement (v1) whose predicate is a CSFS evidence record, as defined in SPEC.md section 7. The predicateType host (csfs.dev) is a placeholder pending a maintained home for the spec; treat it as an opaque identifier, not a location to dereference.",
+  "description": "A DSSE envelope (https://github.com/secure-systems-lab/dsse) carrying a signed in-toto Attestation Statement (v1) whose predicate is a CSFS evidence record, as defined in SPEC.md section 7. The envelope is the top-level schema; its payload, once base64-decoded, must validate against $defs/statement (see conformance/validate.mjs, which performs that decode-and-validate step). The predicateType host (csfs.dev) is a placeholder pending a maintained home for the spec; treat it as an opaque identifier, not a location to dereference.",
   "type": "object",
-  "required": ["_type", "subject", "predicateType", "predicate"],
+  "required": ["payloadType", "payload", "signatures"],
   "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
   "properties": {
-    "_type": { "const": "https://in-toto.io/Statement/v1" },
-    "subject": {
+    "payloadType": { "const": "application/vnd.in-toto+json" },
+    "payload": { "type": "string", "contentEncoding": "base64", "description": "Base64-encoding of the UTF-8 JSON text of the in-toto Statement described by $defs/statement." },
+    "signatures": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["name", "digest"],
+        "required": ["keyid", "sig"],
         "additionalProperties": false,
+        "patternProperties": { "^x-": {} },
         "properties": {
-          "name": { "type": "string", "minLength": 1, "description": "Identifies the subject, e.g. a pull request URL or 'commit'." },
-          "digest": {
-            "type": "object",
-            "minProperties": 1,
-            "additionalProperties": { "type": "string" },
-            "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "gitCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" } }
-          }
+          "keyid": { "type": "string", "minLength": 1 },
+          "sig": { "type": "string", "minLength": 1, "description": "Base64-encoded signature over the DSSE pre-authentication encoding of the payload. A draft or example record MUST mark a non-real value clearly, e.g. 'EXAMPLE-NOT-A-REAL-SIGNATURE'." }
         }
       }
-    },
-    "predicateType": { "const": "https://csfs.dev/evidence/v0.1" },
-    "predicate": {
+    }
+  },
+  "$defs": {
+    "statement": {
+      "title": "The decoded in-toto Statement carried in payload",
       "type": "object",
-      "required": ["factory", "run", "agent", "stage", "approvals", "checks", "cost", "changeRefs"],
+      "required": ["_type", "subject", "predicateType", "predicate"],
       "additionalProperties": false,
       "patternProperties": { "^x-": {} },
       "properties": {
-        "factory": {
-          "type": "object",
-          "required": ["name", "csfsVersion"],
-          "additionalProperties": false,
-          "properties": {
-            "name": { "type": "string", "minLength": 1 },
-            "csfsVersion": { "type": "string", "minLength": 1 }
-          }
-        },
-        "run": {
-          "type": "object",
-          "required": ["id", "startedAt", "endedAt"],
-          "additionalProperties": false,
-          "properties": {
-            "id": { "type": "string", "minLength": 1 },
-            "startedAt": { "type": "string", "format": "date-time" },
-            "endedAt": { "type": "string", "format": "date-time" }
-          }
-        },
-        "agent": {
-          "type": "object",
-          "required": ["name", "role", "model"],
-          "additionalProperties": false,
-          "properties": {
-            "name": { "type": "string", "minLength": 1 },
-            "role": { "type": "string", "minLength": 1 },
-            "model": { "type": "string", "minLength": 1 },
-            "harness": { "type": "string", "minLength": 1 }
-          }
-        },
-        "specRef": { "type": ["string", "null"] },
-        "stage": { "type": "string", "minLength": 1 },
-        "approvals": {
+        "_type": { "const": "https://in-toto.io/Statement/v1" },
+        "subject": {
           "type": "array",
+          "minItems": 1,
           "items": {
             "type": "object",
-            "required": ["name", "kind", "decision", "approvers"],
+            "required": ["name", "digest"],
             "additionalProperties": false,
+            "patternProperties": { "^x-": {} },
             "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "kind": { "type": "string", "enum": ["spec", "design", "diff", "custom"] },
-              "decision": { "type": "string", "enum": ["approved", "revise", "rejected"] },
-              "approvers": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "object",
-                  "required": ["id", "decidedAt"],
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": { "type": "string", "minLength": 1, "description": "Identity from the system that authenticated the approver (e.g. a code-host user id)." },
-                    "name": { "type": "string" },
-                    "decidedAt": { "type": "string", "format": "date-time" }
+              "name": { "type": "string", "minLength": 1, "description": "Identifies the subject, e.g. a pull request URL or 'commit'." },
+              "digest": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": { "type": "string" },
+                "properties": { "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "gitCommit": { "type": "string", "pattern": "^[0-9a-f]{40}$" } }
+              }
+            }
+          }
+        },
+        "predicateType": { "const": "https://csfs.dev/evidence/v0.1" },
+        "predicate": {
+          "type": "object",
+          "required": ["factory", "run", "agent", "stage", "approvals", "checks", "cost", "changeRefs"],
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "factory": {
+              "type": "object",
+              "required": ["name", "csfsVersion"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "csfsVersion": { "type": "string", "minLength": 1 }
+              }
+            },
+            "run": {
+              "type": "object",
+              "required": ["id", "startedAt", "endedAt"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "id": { "type": "string", "minLength": 1 },
+                "startedAt": { "type": "string", "format": "date-time" },
+                "endedAt": { "type": "string", "format": "date-time" }
+              }
+            },
+            "agent": {
+              "type": "object",
+              "required": ["name", "role", "model"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "name": { "type": "string", "minLength": 1 },
+                "role": { "type": "string", "minLength": 1 },
+                "model": { "type": "string", "minLength": 1 },
+                "harness": { "type": "string", "minLength": 1 }
+              }
+            },
+            "specRef": { "type": ["string", "null"] },
+            "stage": { "type": "string", "minLength": 1 },
+            "approvals": {
+              "type": "array",
+              "description": "One entry per approval gate opened in this stage. Each approver who acted records their own decision (SPEC.md section 7): a single decision cannot stand in for a gate that required more than one approver.",
+              "items": {
+                "type": "object",
+                "required": ["name", "kind", "approvers"],
+                "additionalProperties": false,
+                "patternProperties": { "^x-": {} },
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "kind": { "type": "string", "enum": ["spec", "design", "diff", "custom"] },
+                  "approvers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["id", "decision", "decidedAt"],
+                      "additionalProperties": false,
+                      "patternProperties": { "^x-": {} },
+                      "properties": {
+                        "id": { "type": "string", "minLength": 1, "description": "Identity from the system that authenticated the approver (e.g. a code-host user id)." },
+                        "name": { "type": "string" },
+                        "decision": { "type": "string", "enum": ["approved", "revise", "rejected"] },
+                        "decidedAt": { "type": "string", "format": "date-time" }
+                      }
+                    }
                   }
                 }
               }
-            }
-          }
-        },
-        "checks": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "command", "exitCode", "attempts", "outcome"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "command": { "type": "string", "minLength": 1 },
-              "exitCode": { "type": "integer" },
-              "attempts": { "type": "integer", "minimum": 1 },
-              "outcome": { "type": "string", "enum": ["passed", "failed", "skipped"] }
-            }
-          }
-        },
-        "scenarios": {
-          "type": "object",
-          "required": ["suite", "satisfaction", "failed"],
-          "additionalProperties": false,
-          "properties": {
-            "suite": { "type": "string", "minLength": 1 },
-            "satisfaction": { "type": "number", "minimum": 0, "maximum": 1 },
-            "failed": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Failed case identifiers only. Never scenario title, acceptance text, or command." }
-          }
-        },
-        "cost": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "inputTokens": { "type": "integer", "minimum": 0 },
-            "outputTokens": { "type": "integer", "minimum": 0 },
-            "retries": { "type": "integer", "minimum": 0 },
-            "usdEstimate": { "type": "number", "minimum": 0 }
-          }
-        },
-        "changeRefs": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
-            "pullRequest": { "type": "string", "format": "uri" },
-            "repository": {
-              "type": "object",
-              "required": ["owner", "name"],
-              "additionalProperties": false,
-              "properties": {
-                "codeHost": { "type": "string", "minLength": 1 },
-                "owner": { "type": "string", "minLength": 1 },
-                "name": { "type": "string", "minLength": 1 }
+            },
+            "checks": {
+              "type": "array",
+              "description": "One entry per check gate run. Every attempt is recorded (SPEC.md section 7), not only the final one.",
+              "items": {
+                "type": "object",
+                "required": ["name", "command", "outcome", "attempts"],
+                "additionalProperties": false,
+                "patternProperties": { "^x-": {} },
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "command": { "type": "string", "minLength": 1 },
+                  "outcome": { "type": "string", "enum": ["passed", "failed", "skipped"] },
+                  "attempts": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": ["number", "exitCode", "durationSeconds"],
+                      "additionalProperties": false,
+                      "patternProperties": { "^x-": {} },
+                      "properties": {
+                        "number": { "type": "integer", "minimum": 1 },
+                        "exitCode": { "type": "integer" },
+                        "durationSeconds": { "type": "number", "minimum": 0 }
+                      }
+                    }
+                  }
+                }
               }
-            }
+            },
+            "scenarios": {
+              "type": "object",
+              "required": ["suite", "satisfaction", "failed"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "suite": { "type": "string", "minLength": 1 },
+                "satisfaction": { "type": "number", "minimum": 0, "maximum": 1 },
+                "failed": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Failed case identifiers only. Never scenario title, acceptance text, or command." }
+              }
+            },
+            "cost": {
+              "type": "object",
+              "required": ["inputTokens", "outputTokens", "retries"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "inputTokens": { "type": "integer", "minimum": 0 },
+                "outputTokens": { "type": "integer", "minimum": 0 },
+                "retries": { "type": "integer", "minimum": 0 },
+                "usdEstimate": { "type": "number", "minimum": 0 }
+              }
+            },
+            "changeRefs": {
+              "type": "object",
+              "required": ["commit", "repository"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "commit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
+                "pullRequest": { "type": "string", "format": "uri" },
+                "repository": {
+                  "type": "object",
+                  "required": ["owner", "name"],
+                  "additionalProperties": false,
+                  "patternProperties": { "^x-": {} },
+                  "properties": {
+                    "codeHost": { "type": "string", "minLength": 1 },
+                    "owner": { "type": "string", "minLength": 1 },
+                    "name": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            },
+            "supersedes": { "type": "string", "description": "Identifier of an earlier evidence record this one corrects, per SPEC.md section 7 (append-only)." }
           }
-        },
-        "supersedes": { "type": "string", "description": "Identifier of an earlier evidence record this one corrects, per SPEC.md section 7 (append-only)." }
+        }
       }
     }
   }

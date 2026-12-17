@@ -1,0 +1,6 @@
+description: Explicit Linux sandbox with a pinned build image.
+platform:
+  os: linux
+  arch: x86_64
+  linux:
+    image: node:22-bookworm

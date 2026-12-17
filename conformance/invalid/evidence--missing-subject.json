@@ -1,14 +1,7 @@
 {
-  "_type": "https://in-toto.io/Statement/v1",
-  "predicateType": "https://csfs.dev/evidence/v0.1",
-  "predicate": {
-    "factory": { "name": "fixture", "csfsVersion": "0.1" },
-    "run": { "id": "r1", "startedAt": "2026-01-01T00:00:00Z", "endedAt": "2026-01-01T00:05:00Z" },
-    "agent": { "name": "implement", "role": "implement", "model": "claude-sonnet-4-6" },
-    "stage": "implement",
-    "approvals": [],
-    "checks": [],
-    "cost": {},
-    "changeRefs": {}
-  }
+  "payloadType": "application/vnd.in-toto+json",
+  "payload": "eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJwcmVkaWNhdGVUeXBlIjoiaHR0cHM6Ly9jc2ZzLmRldi9ldmlkZW5jZS92MC4xIiwicHJlZGljYXRlIjp7ImZhY3RvcnkiOnsibmFtZSI6ImZpeHR1cmUiLCJjc2ZzVmVyc2lvbiI6IjAuMSJ9LCJydW4iOnsiaWQiOiJyMSIsInN0YXJ0ZWRBdCI6IjIwMjYtMDEtMDFUMDA6MDA6MDBaIiwiZW5kZWRBdCI6IjIwMjYtMDEtMDFUMDA6MDU6MDBaIn0sImFnZW50Ijp7Im5hbWUiOiJpbXBsZW1lbnQiLCJyb2xlIjoiaW1wbGVtZW50IiwibW9kZWwiOiJjbGF1ZGUtc29ubmV0LTQtNiJ9LCJzdGFnZSI6ImltcGxlbWVudCIsImFwcHJvdmFscyI6W10sImNoZWNrcyI6W10sImNvc3QiOnsiaW5wdXRUb2tlbnMiOjAsIm91dHB1dFRva2VucyI6MCwicmV0cmllcyI6MH0sImNoYW5nZVJlZnMiOnsiY29tbWl0IjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsInJlcG9zaXRvcnkiOnsib3duZXIiOiJhY21lIiwibmFtZSI6IndpZGdldCJ9fX19",
+  "signatures": [
+    { "keyid": "fixture-key", "sig": "EXAMPLE-NOT-A-REAL-SIGNATURE" }
+  ]
 }

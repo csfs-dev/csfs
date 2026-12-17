@@ -1,0 +1,7 @@
+agentFrom:
+  fact: domain
+  map:
+    backend: backend-engineer
+    frontend: frontend-engineer
+prompt: Implement the ticket.
+to: end

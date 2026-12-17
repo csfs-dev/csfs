@@ -1,0 +1,20 @@
+{
+  "_comment": "One entry per file in this directory (except this one). Each names the ajv error every fixture must fail WITH, so a fixture that fails for the wrong reason is itself a validate.mjs failure, not just 'did it fail'. keyword/instancePathIncludes/schemaPathIncludes are matched against ajv's errors array; a field left out is not checked.",
+  "agent--model-and-harness.yaml": { "keyword": "not", "schemaPathIncludes": "modelXorHarnessOptional" },
+  "approvalGate--bad-kind.yaml": { "keyword": "enum", "instancePathIncludes": "/kind" },
+  "checkGate--missing-command.yaml": { "keyword": "required", "schemaPathIncludes": "#/required" },
+  "environment--linux-missing-linux-key.yaml": { "keyword": "required", "instancePathIncludes": "/platform" },
+  "environment--macos-with-linux.yaml": { "keyword": "not", "instancePathIncludes": "/platform" },
+  "evaluator--scope-conflict.yaml": { "keyword": "oneOf" },
+  "evidence--empty-signatures.json": { "keyword": "minItems", "instancePathIncludes": "/signatures" },
+  "evidence--missing-subject.json": { "keyword": "required", "schemaPathIncludes": "#/required" },
+  "root--missing-csfsversion.yaml": { "keyword": "required", "schemaPathIncludes": "#/required" },
+  "root--model-and-harness.yaml": { "keyword": "oneOf", "schemaPathIncludes": "modelXorHarnessRequired" },
+  "root--reserved-stage-name.yaml": { "keyword": "not", "schemaPathIncludes": "stageName" },
+  "scenarioSuite--satisfaction-out-of-range.yaml": { "keyword": "maximum", "instancePathIncludes": "/minSatisfaction" },
+  "stage--agentfrom-on-compound.yaml": { "keyword": "oneOf", "schemaPathIncludes": "else/oneOf" },
+  "start--to-end.yaml": { "keyword": "not", "schemaPathIncludes": "notEnd" },
+  "trialCase--bad-sha.yaml": { "keyword": "pattern", "instancePathIncludes": "/ref" },
+  "webhook--delivery-id-authorization.yaml": { "keyword": "not", "schemaPathIncludes": "credentialBearingHeader" },
+  "webhook--signature-without-scheme.yaml": { "keyword": "required", "schemaPathIncludes": "#/allOf/0/then/required" }
+}

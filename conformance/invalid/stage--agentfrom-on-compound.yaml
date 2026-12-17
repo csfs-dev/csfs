@@ -1,0 +1,12 @@
+agentFrom:
+  fact: domain
+  map:
+    backend: backend-engineer
+start:
+  to: a
+stages:
+  a:
+    agent: backend-engineer
+    prompt: Do the work.
+    to: end
+to: end

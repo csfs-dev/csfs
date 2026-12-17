@@ -10,7 +10,7 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 CSFS defines a portable, version-controlled file format for a **software factory**: a system of AI agents that build software through named **stages**, under **gates** (human approval and deterministic checks), measured against **scenarios**, with every change backed by a signed **evidence record**.
 
-CSFS is vendor-neutral. A conformant factory tree MUST run on any runtime that implements this spec, and MUST NOT require a reference that only one vendor's infrastructure can resolve (see §8, Portability). This document does not name, favor, or depend on any single implementation.
+CSFS is vendor-neutral. A conformant factory tree MUST run on any runtime that implements this spec, and MUST NOT require a reference that only one vendor's infrastructure can resolve (see §9, Portability). This document does not name, favor, or depend on any single implementation.
 
 ### 1.1 Terms
 
@@ -47,8 +47,8 @@ agents/<name>/agent.md                           # agent definitions
 agents/<name>/skills/**                          # optional; skills scoped to one agent
 skills/**                                        # optional; skills shared by every agent
 triggers/<name>/trigger.md                       # optional; event- or schedule-driven intake
-environments/<name>.yaml                         # optional; sandbox / execution environments
-webhooks/<name>.yaml                             # optional; custom inbound webhook sources
+environments/<name>.yaml                         # optional; execution sandboxes agents and evaluators run in
+webhooks/<name>.yaml                             # optional; authenticated entry points for third-party event sources
 evaluators/<slug>/evaluator.md                   # optional; LLM-as-judge run/stage/task graders
 trials/<suite-slug>/suite.yaml                   # optional; reproducible comparison suite manifest
 trials/<suite-slug>/cases/<case-slug>.yaml       # optional; one pinned comparison case
@@ -73,7 +73,28 @@ A directory-derived name (`agents/<name>`, `triggers/<name>`, `environments/<nam
 ### 2.3 Versioning and extensibility
 
 - CSFS uses [Semantic Versioning](https://semver.org/) starting at `0.1`. Every factory tree using this revision MUST declare `csfsVersion: "0.1"` in `software-factory.yaml`. A runtime MUST select the schema matching the declared version and MUST reject a tree declaring a version it does not implement.
-- **Strict core, open extensions.** Every core schema object rejects unknown keys (`additionalProperties: false`) except keys matching `^x-`. A runtime MUST preserve `x-` keys it does not understand and MUST NOT reject a document for their presence. This is how a vendor adds platform-specific configuration without forking the spec, and §8 makes it a portability requirement rather than an optional courtesy.
+- **Strict core, open extensions.** Every core schema object rejects unknown keys (`additionalProperties: false`) except keys matching `^x-`. A runtime MUST preserve `x-` keys it does not understand and MUST NOT reject a document for their presence. This is how a vendor adds platform-specific configuration without forking the spec, and §9 makes it a portability requirement rather than an optional courtesy.
+
+### 2.4 Environments
+
+**Path:** `environments/<name>.yaml`. **Schema:** `schema/csfs-0.1.schema.json#/$defs/environment`.
+
+An environment names the sandbox an agent, trigger, or evaluator runs in: its operating system, CPU architecture, compute size, boot image, and setup commands.
+
+- `platform.os` defaults to `linux` when `platform` is left out entirely, or given without an `os` key.
+- An environment whose `platform.os` is `linux`, or that omits `platform` altogether, MUST declare `platform.linux.image` and MUST NOT also declare `platform.mac`.
+- An environment whose `platform.os` is `macos` MUST NOT declare `platform.linux`.
+- An environment whose `platform.os` is `windows` MUST NOT declare `platform.linux` or `platform.mac`.
+
+### 2.5 Webhooks
+
+**Path:** `webhooks/<name>.yaml`. **Schema:** `schema/csfs-0.1.schema.json#/$defs/webhook`.
+
+A webhook registers a third-party event source so a trigger can act on an authenticated inbound delivery.
+
+- `secretName` is REQUIRED and names a runtime-managed secret; the signing secret or bearer token value itself MUST NOT appear in the file.
+- `signatureScheme` is REQUIRED when `authMode` is `signature`, and MUST NOT be set for any other `authMode`.
+- `deliveryIdHeader`, when set, MUST be a syntactically valid HTTP header name, and MUST NOT name a header that carries credentials on the request, such as `Authorization` or `Cookie`. A webhook definition exists to authenticate the sender; letting it also echo a credential-bearing header back out defeats that purpose.
 
 ---
 
@@ -95,11 +116,12 @@ Execution settings cascade along two independent chains:
 1. **Agents and triggers:** `software-factory.yaml` (`agentDefaults`) → `agents/<name>/agent.md` → `triggers/<name>/trigger.md`.
 2. **Evaluators:** `software-factory.yaml` (`evaluatorDefaults`) → `evaluators/<slug>/evaluator.md`. Evaluators do NOT inherit `model` from `agentDefaults`.
 
-Field override rules:
+How an unset or `null` field behaves:
 
-- **Omitted field:** inherits from the parent level.
-- **`null` value:** on nullable overrides (`model`, `environment`, `networkPolicy`, `harness.type`), `null` inherits. On clearable fields (`harness.reasoningLevel`, `harness.auth`), `null` clears the inherited value instead of inheriting it.
-- **Lists and maps** (`secrets`, `mcpServers`): setting the field at a lower level replaces the inherited value entirely; it does not merge. An explicit empty `[]` or `{}` clears it.
+- Leaving a field out entirely takes whatever value the level above it has.
+- Writing `null` on `model`, `environment`, `networkPolicy`, or `harness.type` behaves the same as leaving it out: the parent's value still applies.
+- Writing `null` on `harness.reasoningLevel` or `harness.auth` does the opposite: it wipes whatever the parent set, rather than carrying it forward, so a lower level starts from nothing instead of inheriting.
+- For list- or map-shaped fields (`secrets`, `mcpServers`), writing a value at a lower level throws away the inherited one rather than combining with it; writing an explicit empty `[]` or `{}` is how a lower level clears an inherited value without supplying a replacement.
 - **Policy hooks** (`policyHooks`): see §3.3.
 - **`model` vs. `harness`:** mutually exclusive wherever both appear. `model: <id>` is shorthand for the runtime's default harness at that model.
 
@@ -111,13 +133,13 @@ Skills follow the open `SKILL.md` convention unchanged. An agent sees skills fro
 
 `policyHooks` is an optional ordered list, settable at `software-factory.yaml`, `agentDefaults`, or an agent, of external policy sources a runtime consults before letting an agent take an action (for example, an editor-format permission hook). This is distinct from the check gates defined in §5.2, which gate a stage transition, not an individual action.
 
-- A declared list at a lower level replaces the inherited default; `[]` clears it. A runtime MUST append the factory-level list after the effective agent list, in order; an agent cannot remove a factory-level hook.
+- Setting the list on an agent overrides `agentDefaults.policyHooks` outright, down to an empty list if that's what is written; leaving it unset keeps the default. Whatever list an agent ends up with, a runtime MUST still run the factory-wide sources afterward, in the order they were written, and an agent has no way to opt out of them.
 - Each hook source names a `format` (a profile a runtime documents support for), a `path`, an optional `repository` it is read from, `strict` (fail the run if the source cannot load or a loaded hook errors; default `false`), and `onAsk` (what happens when a hook asks for approval but nobody can answer: `deny` lets the run continue past the action, `fail_run` ends the run; default `deny`).
 - A runtime that cannot enforce a declared hook format MUST reject the run before the affected agent executes. Schema validity alone does not establish runtime support.
 
 ### 3.4 Imported agents
 
-A local `agents/<name>/agent.md` MAY declare `import` to reuse a shared agent definition without copying it (§4.4 and §8 govern where that shared definition may live). The local name stays the one derived from the file path. Resolve the imported base first, then apply local frontmatter; local fields replace the corresponding imported fields, except `harness`, which merges field-by-field. The imported agent supplies the prompt; local `params` fill parameters it declares, and a non-empty local body fills its `additionalInstructions` slot if it exposes one.
+A local `agents/<name>/agent.md` MAY declare `import` to reuse a shared agent definition without copying it (§4.4 and §9 govern where that shared definition may live). The local name stays the one derived from the file path. Resolve the imported base first, then apply local frontmatter; local fields replace the corresponding imported fields, except `harness`, which merges field-by-field. The imported agent supplies the prompt; local `params` fill parameters it declares, and a non-empty local body fills its `additionalInstructions` slot if it exposes one.
 
 ---
 
@@ -132,10 +154,10 @@ A `pipeline` is an explicit multi-stage graph driven by agents. It MAY be declar
 - The effective root scope's `agent` MUST resolve to the lead agent.
 - A stage is a **leaf** (declares `prompt`, as inline text or `{file: "<path>"}` relative to the tree root), a **compound stage** (declares its own nested `start` and `stages`), or an **imported scope** (declares `import` and an outgoing `to`).
 - Stage names are globally unique across the whole pipeline, non-empty, contain no `/`, and are not `start`, `end`, or `lead`.
-- When a stage's `agent` equals the enclosing scope's agent, the stage runs inline in that agent's session. When it differs, the enclosing agent dispatches the stage as a child run, passing `inputs` from context and reading `outputs` from the child's result.
-- `agentFrom: { fact: <name>, map: { <value>: <agent> } }` MAY replace `agent` on a leaf stage, to pick the executing agent from a fact the run carries (for example, routing by ticket domain to the agent that owns it). A fact value absent from `map` MUST block the run with that reason; a runtime MUST NOT fall back to another agent.
-- Agent containment across nested scopes MUST be acyclic, and the root lead agent MUST NOT be staffed inside a nested scope.
-- `start.to` targets MUST be sibling stages in the same scope, never `end`. A stage's `to` edges target sibling stages or `end` (which completes the scope). `end` MUST be reachable from `start` in every scope. A stage with no inbound edge is permitted and MAY be entered directly by a stage-targeted trigger or trial.
+- When a stage's `agent` equals the enclosing scope's agent, the stage runs inline in that agent's session. When it differs, the enclosing agent instead starts it as a separate child run: it hands the child whatever `inputs` names from the surrounding context, and reads back whatever `outputs` the child reports once it finishes.
+- `agentFrom: { fact: <name>, map: { <value>: <agent> } }` MAY replace `agent` on a **leaf** stage only, to pick the executing agent from a fact the run carries (for example, routing by ticket domain to the agent that owns it); a compound stage or an imported scope MUST use `agent`, never `agentFrom`, since there is no single piece of work at that level for a fact-based choice to apply to. A fact value absent from `map` MUST block the run with that reason; a runtime MUST NOT fall back to another agent.
+- No agent may contain, directly or through another nested scope, a scope that it is itself staffed inside — that would have it wait on a run of its own that has not finished. For the same reason, the factory's lead agent belongs only at the pipeline's root and MUST NOT be staffed inside a scope nested under some other stage.
+- `start.to` may only name a sibling stage within the same scope; it MUST NOT resolve to `end` — a scope has to carry out at least one stage before it is allowed to close. A stage's own `to`, by contrast, may target a sibling stage or `end` itself, and landing on `end` is what closes that scope out. Every scope's graph MUST offer at least one route from `start` to `end`. A stage nothing points to is still allowed to exist; a stage-targeted trigger or trial MAY enter it directly without going through an edge.
 
 ### 4.2 Edges
 
@@ -151,14 +173,14 @@ A runtime MUST reject a pipeline where `join` lists a stage not reachable from a
 
 ### 4.3 Gates
 
-A stage MAY declare `approvals` (§5.1) and `checks` (§5.2), each an ordered map of gate name to gate definition, and MAY declare `holdout` (§6) binding the stage to a scenario suite. All gate kinds for a stage are evaluated in declaration order: approvals, then checks, then the holdout threshold, before any `to` edge is tried.
+A stage MAY declare `approvals` (§5.1) and `checks` (§5.2), each an ordered map of gate name to gate definition, and MAY declare `holdout` (§8.1) binding the stage to a scenario suite. All gate kinds for a stage are evaluated in declaration order: approvals, then checks, then the holdout threshold, before any `to` edge is tried.
 
 ### 4.4 Imported pipelines
 
 - At `pipeline.import`, the imported pipeline supplies the entire root graph; `agent`, `start`, and `stages` MUST NOT also be set at that root.
 - An imported-scope stage sets `import` and its own `to`; the import supplies the scope's agent, entry transitions, and child stages. `agent`, `prompt`, `start`, and `stages` MUST NOT be set on that wrapper stage.
 - The expanded graph MUST satisfy every rule in §4.1–4.2. A name collision between an import's stages and the importing pipeline's own stages is an error. Cyclic import chains MUST be rejected.
-- `params.<stage>.<parameter>`, `staffing.<stage>` (and `staffing.lead` for the imported scope's root agent), `agents.<imported-agent-name>` (replace a shared agent throughout the import with a local one extending the same component), and `gateOverrides.<stage>.<gate>` (patch or, with `null`, remove a gate) customize an import without redefining its transitions or prompts, exactly as described for `blueprintImportParams` / `staffing` / `workers` / `gateOverrides` in OFS, renamed here to match CSFS's field names.
+- Four fields customize an import without redefining its transitions or prompts: `params.<stage>.<parameter>` fills a parameter an imported leaf prompt declares; `staffing.<stage>` (and `staffing.lead` for the imported scope's own root agent) reassigns which agent runs an imported stage; `agents.<imported-agent-name>` swaps a shared agent used throughout the import for a local one that extends that same component; and `gateOverrides.<stage>.<gate>` patches one gate's fields, or removes it with `null`. See `docs/ofs-mapping.md` for the OFS field each one corresponds to.
 
 ### 4.5 Closing a run from outside
 
@@ -236,7 +258,9 @@ A trigger connects a factory to an external event or schedule source and carries
 
 **Schema:** `schema/evidence-0.1.schema.json`.
 
-Every change a factory proposes MUST be backed by an evidence record: a signed [in-toto Attestation Statement (v1)](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md) whose `predicateType` is `https://csfs.dev/evidence/v0.1` (this host is a placeholder pending a maintained home for the spec; a runtime MUST treat the URI as an opaque identifier, not a location it dereferences). The `subject` names the commit or pull request the record is about, by content digest.
+Every change a factory proposes MUST be backed by an evidence record. A record is a [DSSE envelope](https://github.com/secure-systems-lab/dsse) carrying a signed [in-toto Attestation Statement (v1)](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md): `payloadType` identifies the enclosed payload as an in-toto statement, `payload` is that statement encoded as base64, and `signatures` holds one or more `{keyid, sig}` pairs computed over the payload. A runtime MUST reject an evidence record whose `signatures` list is empty; this spec does not mandate a signing algorithm, key format, or trust root (that is a runtime and deployment decision), but an unsigned statement does not qualify as an evidence record.
+
+Once decoded, the statement's `subject` names the commit or pull request the record is about, by content digest. Its `predicateType` is `https://csfs.dev/evidence/v0.1` (this host is a placeholder pending a maintained home for the spec; a runtime MUST treat the URI as an opaque identifier, not a location it dereferences).
 
 The predicate records, at minimum:
 
@@ -245,13 +269,13 @@ The predicate records, at minimum:
 - `agent`: the agent's name, role, and resolved model (and harness, if set).
 - `specRef`: a path or link to the spec or ticket the change implements, if any.
 - `stage`: the pipeline stage the change was produced in.
-- `approvals`: one entry per approval gate opened, with its `kind`, `decision`, and the recorded approver identities and decision times (§5.1).
-- `checks`: one entry per check gate run, with its command, final exit code, attempt count, and outcome (§5.2).
-- `scenarios`: a summary of holdout scenario results for the stage, if a `holdout` suite was bound (§6 of the schema; semantics in §8 below): satisfaction score and the list of failed scenario identifiers (never the scenario content).
-- `cost`: token counts and any retry count incurred producing the change.
-- `changeRefs`: the commit SHA and pull request URL the record is about.
+- `approvals`: one entry per approval gate opened, with its `kind` and, for every approver who acted, that approver's own identity, their own decision, and when they decided (§5.1) — not a single decision standing in for the whole gate, since `requiredApprovers` can call for more than one person to weigh in.
+- `checks`: one entry per check gate run, each carrying every attempt made (its command, exit code, and duration), not only the final one, alongside the gate's overall outcome (§5.2).
+- `scenarios`: present whenever a `holdout` suite was bound to the stage (§8.1): the satisfaction score and the list of failed scenario identifiers (never the scenario content itself).
+- `cost`: REQUIRED, and MUST report at least `inputTokens`, `outputTokens`, and `retries` — use `0` where a figure genuinely does not apply; what the schema forbids is leaving the field out, not a zero value in it.
+- `changeRefs`: REQUIRED, and MUST name at least the commit and the repository the change targets; `pullRequest` joins the record once a pull request exists.
 
-A runtime MUST NOT omit a gate or scenario suite that applied to the stage from the record, even to report a failure. An evidence record is append-only once written; a correction MUST be a new record referencing the one it supersedes, not an edit.
+A runtime MUST NOT omit a gate or scenario suite that applied to the stage from the record, even to report a failure, and MUST NOT emit a record with an empty `cost` or `changeRefs` object. An evidence record is append-only once written; a correction MUST be a new, separately signed record whose `supersedes` names the one it corrects, never an edit to the original.
 
 ---
 

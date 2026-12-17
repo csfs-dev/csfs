@@ -4,6 +4,48 @@ This table maps every concept and field in the Open Factory Spec (OFS) v0.2.0 �
 
 Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructured** — concept kept, mechanism differs materially. **Added** — CSFS-only, not in OFS. **Not adopted** — deliberately left out, with reason. **Roadmap** — deferred past v0.1; see `SPEC.md` §14.
 
+This file is meant to list every leaf field reachable from OFS's nine schema files (`common.schema.json`, `factory.schema.json`, `worker.schema.json`, `automation.schema.json`, `runner.schema.json`, `webhook.schema.json`, `scorer.schema.json`, `benchmark-suite.schema.json`, `benchmark-task.schema.json`), not just the objects that hold them, so a table row is per-field wherever a field's own mapping or non-adoption isn't obvious from its parent row. One exception: `common.schema.json`'s pure validation primitives — `nonEmptyString`, `nullableNonEmptyString`, `clearableString`, `optionalText`, `codeForge`, `secretName`, `workerRole`, `taskScopeMode`, and `scorer.schema.json`'s `unitInterval` — are string/number constraints reused across many fields, not fields themselves, so they get this one blanket note instead of a row each: CSFS keeps an equivalent constraint everywhere the field they constrain is kept.
+
+## Cross-cutting sub-fields
+
+These fields sit inside objects whose parent row elsewhere in this file already names them in aggregate (`cloudProviders`, `harness.auth`, `mcpServers` entries, `hooks` entries, `requiredRepos` entries, `runner.platform`); this table exists so none of their own sub-fields is left unmapped.
+
+| OFS field | CSFS field | Status |
+| --- | --- | --- |
+| `cloudProviders.aws.roleArn` | `cloudIdentities.aws.roleArn` | Renamed (container only) |
+| `cloudProviders.gcp.projectNumber` | `cloudIdentities.gcp.projectNumber` | Renamed (container only) |
+| `cloudProviders.gcp.serviceAccountEmail` | `cloudIdentities.gcp.serviceAccountEmail` | Renamed (container only) |
+| `cloudProviders.gcp.workloadIdentityFederationPoolId` | `cloudIdentities.gcp.workloadIdentityFederationPoolId` | Renamed (container only) |
+| `cloudProviders.gcp.workloadIdentityFederationProviderId` | `cloudIdentities.gcp.workloadIdentityFederationProviderId` | Renamed (container only) |
+| `harness.auth.source` (`secret`\|`environment`) | `harness.auth.source` | Unchanged |
+| `harness.auth.secretName` (required when `source: secret`) | `harness.auth.secretName` | Unchanged |
+| `harness.type` | `harness.type` | Unchanged |
+| `harness.model` | `harness.model` | Unchanged |
+| `harness.reasoningLevel` (clears, rather than inherits, on explicit `null`) | `harness.reasoningLevel`, same clear-on-`null` rule (`SPEC.md` §3.1) | Unchanged |
+| `networkPolicy.allowedHosts` | `networkPolicy.allowedHosts` | Unchanged |
+| `networkPolicy.deniedHosts` | `networkPolicy.deniedHosts` | Unchanged |
+| `mcpServerEntry.command` | `mcpServers.<name>.command` | Unchanged |
+| `mcpServerEntry.args` | `mcpServers.<name>.args` | Unchanged |
+| `mcpServerEntry.env` | `mcpServers.<name>.env` | Unchanged |
+| `mcpServerEntry.url` | `mcpServers.<name>.url` | Unchanged |
+| `mcpServerEntry.headers` | `mcpServers.<name>.headers` | Unchanged |
+| `mcpServerEntry` `command`/`url` mutual exclusion | Same | Unchanged |
+| `hookSource.format` | `policyHookSource.format` | Renamed (container only) |
+| `hookSource.path` | `policyHookSource.path` | Renamed (container only) |
+| `hookSource.repository` | `policyHookSource.repository` | Renamed (container only) |
+| `hookSource.strict` | `policyHookSource.strict` | Renamed (container only) |
+| `hookSource.onAsk` (`deny`\|`fail_run`) | `policyHookSource.onAsk` | Renamed (container only) |
+| `hookSource.allowDeferred` | `policyHookSource.allowDeferred` | Renamed (container only) |
+| `requiredRepos[].codeForge` | `requiredRepos[].codeHost` | Renamed |
+| `requiredRepos[].owner` | `requiredRepos[].owner` | Unchanged |
+| `requiredRepos[].name` | `requiredRepos[].name` | Unchanged |
+| `runner.platform.os` (`linux`\|`macos`\|`windows`, default `linux`) | `environment.platform.os` | Unchanged |
+| `runner.platform.arch` | `environment.platform.arch` | Unchanged |
+| `runner.platform.linux.dockerImage` | `environment.platform.linux.image` | Renamed — see the Runners table below |
+| `runner.platform.linux.registryCredentialSecretName` | `environment.platform.linux.registryCredentialSecretName` | Unchanged |
+| `runner.platform.mac.version` | `environment.platform.mac.version` | Unchanged |
+| OFS's `declaresLinuxOrDefault`/`declaresMacOS`/`declaresWindows` mutual-exclusion `$defs` | `SPEC.md` §2.4's Linux/macOS/Windows rules, enforced by `allOf`/`if`/`then` in `schema/csfs-0.1.schema.json#/$defs/environment` | Unchanged mechanism, own wording and `$defs` names |
+
 ## Directory layout and document model
 
 | OFS | CSFS | Status |
@@ -38,6 +80,8 @@ Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructur
 
 | OFS field | CSFS field | Status |
 | --- | --- | --- |
+| `name` | `name` | Unchanged |
+| `description` | `description` | Unchanged |
 | `codeForges` | `codeHosts` | Renamed |
 | `repositories[].owner/name/codeForge/deferred` | `repositories[].owner/name/codeHost/deferred` | Renamed |
 | `secrets` (factory-level, unique) | `secrets` | Unchanged |
@@ -55,6 +99,7 @@ Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructur
 
 | OFS | CSFS | Status |
 | --- | --- | --- |
+| `description` | `description` | Unchanged |
 | `workerRole` enum `foreman\|triage\|spec\|implement\|review\|verify\|custom` | `role` enum `lead\|triage\|spec\|implement\|review\|verify\|custom` | Renamed (`foreman` → `lead`) |
 | Exactly one effective `foreman` | Exactly one effective `role: lead` | Renamed |
 | `spawnableBy` | `spawnableBy` | Unchanged |
@@ -97,6 +142,7 @@ Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructur
 | Leaf stage (`prompt`), inline nested scope (`start`+`stages`), imported scope (`extends`+`to`) | Same three stage kinds, `import`+`to` for the imported kind | Unchanged |
 | Stage name uniqueness, reserved names `start`/`end`/`foreman` | Same, reserved names `start`/`end`/`lead` | Renamed |
 | Inline vs. child-run dispatch by worker identity | Same, by agent identity | Unchanged |
+| `blueprintStage.inputs` / `.outputs` (child-run context binding) | `stage.inputs` / `stage.outputs` | Unchanged |
 | Containment acyclicity; root foreman not nested | Same, root lead not nested | Unchanged |
 | `start.to` targets sibling stages only | Same | Unchanged |
 | Edge `{ stage, when }`, ordered conditional list | Same | Unchanged |
@@ -128,7 +174,12 @@ Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructur
 | OFS | CSFS | Status |
 | --- | --- | --- |
 | `triggers[].{provider, event, filter, schedule}` | `on[].{source, event, filter, schedule}` | Renamed (`provider` → `source`) |
+| `triggers[].schedule.cron` | `on[].schedule.cron` | Unchanged |
+| `triggers[].schedule.name` | `on[].schedule.name` | Unchanged |
+| `displayName` | `displayName` | Unchanged |
+| `enabled` | `enabled` | Unchanged |
 | `worker` (default foreman) / `stage` mutual exclusion | `agent` (default lead) / `stage` | Renamed |
+| `model`, `harness`, `runner`, `secrets`, `mcpServers`, `requiredRepos` — forbidden together with `stage` | Same fields, `runner` renamed `environment` | Renamed (one field) |
 | Stage-targeted automation forbids per-run overrides | Same | Unchanged |
 | Scheduled trigger requires `schedule.cron`, UTC, one unnamed inline schedule | Same | Unchanged |
 | Filter AND semantics, absent key wildcard | Same | Unchanged |
@@ -138,6 +189,7 @@ Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructur
 
 | OFS | CSFS | Status |
 | --- | --- | --- |
+| `description` | `description` | Unchanged |
 | `setupCommands`, `instanceShape.{vcpus,memoryGb}`, `capabilities.computerUse` | Same | Unchanged |
 | `platform.{os,arch,linux.dockerImage,mac.version}`, Linux/macOS/Windows mutual exclusion | Same, field renamed `linux.dockerImage` → `linux.image` to not imply a specific container runtime | Renamed |
 | `registryCredentialSecretName` | Same | Unchanged |
@@ -163,10 +215,11 @@ Legend: **Renamed** — same concept, different name/shape in CSFS. **Restructur
 | OFS | CSFS | Status |
 | --- | --- | --- |
 | Suite `name`, `worker`/`stage`/`scopeMode` mutual exclusion | `name`, `agent`/`stage`/`scopeMode` | Renamed |
-| `correctnessScorer` override | Not adopted as a dedicated field; a trial's correctness grading is itself a check gate or evaluator a factory author wires up, which already carries `model`/`environment` overrides | Not adopted — redundant with existing primitives |
+| `correctnessScorer.{model,runner}` override | Not adopted as a dedicated field (both sub-fields fall with it); a trial's correctness grading is itself a check gate or evaluator a factory author wires up, which already carries `model`/`environment` overrides | Not adopted — redundant with existing primitives |
 | `configurations[].workers[].{worker, model\|harness}` | `configurations[].agents[].{agent, model\|harness}` | Renamed |
 | `tasks` (ordered slugs, 1:1 with files) | `cases` (ordered slugs, 1:1 with files) | Renamed |
 | Task `title`, `prompt`, `successCriteria`, `tags`, `startingRepoRefs` pinned to 40-hex SHAs | Case: identical fields | Unchanged |
+| `startingRepoRefs[]` shorthand string form `"<host>:<owner>/<repo>@<sha>"` | Not adopted; only the structured `{codeHost, owner, repo, ref}` object form exists | Not adopted — redundant encoding of the same four fields, and parsing a colon/slash/at-delimited string is more failure-prone than reading an object |
 
 ## Issue #4 — record which benchmark run validated the configuration
 

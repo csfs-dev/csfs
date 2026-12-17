@@ -8,9 +8,9 @@ agentDefaults:
 pipeline:
   agent: lead
   start:
-    to: end
+    to: placeholder
   stages:
     end:
       agent: lead
       prompt: Not allowed, 'end' is reserved.
-      to: end
+      to: placeholder

@@ -303,7 +303,7 @@
     "promptParam": {
       "oneOf": [
         { "$ref": "#/$defs/nonEmptyString" },
-        { "type": "object", "required": ["text"], "additionalProperties": false, "properties": { "text": { "$ref": "#/$defs/nonEmptyString" } } }
+        { "type": "object", "required": ["text"], "additionalProperties": false, "patternProperties": { "^x-": {} }, "properties": { "text": { "$ref": "#/$defs/nonEmptyString" } } }
       ]
     },
 
@@ -420,9 +420,46 @@
             }
           }
         }
-      }
+      },
+      "allOf": [
+        {
+          "description": "An environment targeting linux (the default when platform or platform.os is omitted) must declare platform.linux and must not declare platform.mac (SPEC.md section 2.4).",
+          "if": {
+            "anyOf": [
+              { "not": { "required": ["platform"] } },
+              { "required": ["platform"], "properties": { "platform": { "not": { "required": ["os"] } } } },
+              { "required": ["platform"], "properties": { "platform": { "required": ["os"], "properties": { "os": { "const": "linux" } } } } }
+            ]
+          },
+          "then": {
+            "required": ["platform"],
+            "properties": { "platform": { "required": ["linux"], "not": { "required": ["mac"] } } }
+          }
+        },
+        {
+          "if": {
+            "required": ["platform"],
+            "properties": { "platform": { "required": ["os"], "properties": { "os": { "const": "macos" } } } }
+          },
+          "then": { "properties": { "platform": { "not": { "required": ["linux"] } } } }
+        },
+        {
+          "if": {
+            "required": ["platform"],
+            "properties": { "platform": { "required": ["os"], "properties": { "os": { "const": "windows" } } } }
+          },
+          "then": {
+            "properties": {
+              "platform": { "not": { "anyOf": [{ "required": ["linux"] }, { "required": ["mac"] }] } }
+            }
+          }
+        }
+      ]
     },
 
+    "credentialBearingHeader": {
+      "not": { "pattern": "^(?:[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Oo][Oo][Kk][Ii][Ee])$" }
+    },
     "webhook": {
       "type": "object",
       "required": ["secretName"],
@@ -433,7 +470,10 @@
         "authMode": { "type": "string", "enum": ["token", "url-token", "signature"], "default": "token" },
         "signatureScheme": { "$ref": "#/$defs/nonEmptyString" },
         "secretName": { "$ref": "#/$defs/secretName" },
-        "deliveryIdHeader": { "$ref": "#/$defs/nonEmptyString" },
+        "deliveryIdHeader": {
+          "allOf": [{ "$ref": "#/$defs/nonEmptyString" }, { "$ref": "#/$defs/credentialBearingHeader" }],
+          "description": "MUST NOT name a header that carries credentials, such as Authorization or Cookie (SPEC.md section 2.5)."
+        },
         "enabled": { "type": "boolean", "default": true }
       },
       "allOf": [
@@ -682,12 +722,27 @@
         { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/edgeTarget" } }
       ]
     },
+    "notEnd": { "not": { "const": "end" } },
+    "startEdgeTarget": {
+      "$ref": "#/$defs/edgeTarget",
+      "properties": {
+        "stage": { "$ref": "#/$defs/notEnd" },
+        "stages": { "items": { "$ref": "#/$defs/notEnd" } }
+      }
+    },
+    "startEdges": {
+      "description": "Same shape as edges, except a start transition can never resolve straight to 'end' (SPEC.md section 4.1): a scope must do at least one stage of work before it is allowed to finish.",
+      "oneOf": [
+        { "allOf": [{ "$ref": "#/$defs/nonEmptyString" }, { "$ref": "#/$defs/notEnd" }] },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/startEdgeTarget" } }
+      ]
+    },
     "start": {
       "type": "object",
       "required": ["to"],
       "additionalProperties": false,
       "patternProperties": { "^x-": {} },
-      "properties": { "to": { "$ref": "#/$defs/edges" } }
+      "properties": { "to": { "$ref": "#/$defs/startEdges" } }
     },
     "stages": {
       "type": "object",
@@ -722,6 +777,7 @@
         "additionalProperties": {
           "type": ["object", "null"],
           "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
           "properties": {
             "when": { "type": "string" },
             "prompt": { "$ref": "#/$defs/nonEmptyString" },
@@ -750,7 +806,7 @@
         "prompt": {
           "oneOf": [
             { "$ref": "#/$defs/nonEmptyString" },
-            { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "$ref": "#/$defs/nonEmptyString" } } }
+            { "type": "object", "required": ["file"], "additionalProperties": false, "patternProperties": { "^x-": {} }, "properties": { "file": { "$ref": "#/$defs/nonEmptyString" } } }
           ]
         },
         "approvals": {
@@ -774,11 +830,12 @@
       "if": { "required": ["import"] },
       "then": { "properties": { "agent": false, "agentFrom": false, "prompt": false, "start": false, "stages": false } },
       "else": {
-        "anyOf": [{ "required": ["agent"] }, { "required": ["agentFrom"] }],
+        "description": "A leaf stage may use agent or agentFrom. A compound stage (start+stages) has no single piece of work for a fact-based choice to apply to, so it MUST use agent and MUST NOT use agentFrom (SPEC.md section 4.1).",
         "properties": { "params": false, "staffing": false, "agents": false, "gateOverrides": false },
         "oneOf": [
-          { "required": ["prompt"], "properties": { "start": false, "stages": false } },
-          { "required": ["start", "stages"], "properties": { "prompt": false } }
+          { "required": ["agent", "prompt"], "properties": { "agentFrom": false, "start": false, "stages": false } },
+          { "required": ["agent", "start", "stages"], "properties": { "agentFrom": false, "prompt": false } },
+          { "required": ["agentFrom", "prompt"], "properties": { "agent": false, "start": false, "stages": false } }
         ]
       }
     },
