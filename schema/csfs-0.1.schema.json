@@ -1,0 +1,822 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://csfs.dev/schema/csfs-0.1.schema.json",
+  "title": "Common Software Factory Spec (0.1)",
+  "description": "Schema for software-factory.yaml and, via $defs, every other resource file kind a CSFS v0.1 factory tree may contain. See SPEC.md for the normative rules this schema cannot express (cross-file invariants, inheritance, execution semantics).",
+  "type": "object",
+  "required": ["csfsVersion", "name", "repositories", "agentDefaults"],
+  "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "csfsVersion": { "const": "0.1", "description": "Common Software Factory Spec version." },
+    "name": { "$ref": "#/$defs/nonEmptyString", "description": "Human-readable factory name." },
+    "description": { "$ref": "#/$defs/optionalText" },
+    "codeHosts": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/codeHost" },
+      "description": "Code hosting platforms enabled for this factory. When more than one is listed, every repository entry must declare codeHost."
+    },
+    "repositories": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["owner", "name"],
+        "additionalProperties": false,
+        "patternProperties": { "^x-": {} },
+        "properties": {
+          "owner": { "$ref": "#/$defs/nonEmptyString" },
+          "name": { "$ref": "#/$defs/nonEmptyString" },
+          "codeHost": { "$ref": "#/$defs/codeHost" },
+          "deferred": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, attached to the factory without being eagerly checked out unless required by an agent/trigger or requested at launch."
+          }
+        }
+      }
+    },
+    "secrets": { "$ref": "#/$defs/uniqueSecrets" },
+    "mcpServers": { "$ref": "#/$defs/mcpServers" },
+    "policyHooks": { "$ref": "#/$defs/policyHooks", "description": "Policy hook sources appended to every agent's effective hook list." },
+    "networkPolicy": { "$ref": "#/$defs/networkPolicy" },
+    "cloudIdentities": { "$ref": "#/$defs/cloudIdentities" },
+    "integrations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["type"],
+        "additionalProperties": false,
+        "patternProperties": { "^x-": {} },
+        "properties": { "type": { "$ref": "#/$defs/nonEmptyString", "examples": ["slack", "linear", "jira"] } }
+      }
+    },
+    "agentDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "description": "Execution defaults inherited by every agent and trigger unless overridden. Exactly one of model or harness is required.",
+      "properties": {
+        "model": { "$ref": "#/$defs/modelDefault" },
+        "harness": { "$ref": "#/$defs/harnessDefault" },
+        "environment": { "$ref": "#/$defs/environmentRef" },
+        "secrets": { "$ref": "#/$defs/secrets" },
+        "mcpServers": { "$ref": "#/$defs/mcpServers" },
+        "policyHooks": { "$ref": "#/$defs/policyHooks" },
+        "validatedBy": { "$ref": "#/$defs/validatedBy" }
+      },
+      "allOf": [{ "$ref": "#/$defs/modelXorHarnessRequired" }]
+    },
+    "evaluatorDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "model": { "$ref": "#/$defs/nonEmptyString" },
+        "environment": { "$ref": "#/$defs/environmentRef" },
+        "secrets": { "$ref": "#/$defs/secrets" },
+        "mcpServers": { "$ref": "#/$defs/mcpServers" }
+      }
+    },
+    "pipeline": { "$ref": "#/$defs/pipeline" }
+  },
+  "$defs": {
+    "nonEmptyString": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "nullableNonEmptyString": {
+      "type": ["string", "null"],
+      "if": { "type": "string" },
+      "then": { "minLength": 1, "pattern": "\\S" }
+    },
+    "clearableString": { "type": ["string", "null"] },
+    "optionalText": { "type": ["string", "null"] },
+    "codeHost": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S",
+      "examples": ["github", "gitlab", "azure-devops", "bitbucket"]
+    },
+    "agentRole": {
+      "type": ["string", "null"],
+      "enum": ["lead", "triage", "spec", "implement", "review", "verify", "custom", null],
+      "description": "Role of an agent in the factory. Exactly one effective agent must be the lead after resolving imports. Omission inherits from an imported agent when present, otherwise defaults to custom; null defaults to custom."
+    },
+    "secretName": { "$ref": "#/$defs/nonEmptyString" },
+    "secrets": { "type": "array", "items": { "$ref": "#/$defs/secretName" } },
+    "uniqueSecrets": { "type": "array", "items": { "$ref": "#/$defs/secretName" }, "uniqueItems": true },
+    "mcpServers": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/nonEmptyString" },
+      "additionalProperties": { "$ref": "#/$defs/mcpServerEntry" }
+    },
+    "mcpServerEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "command": { "$ref": "#/$defs/nonEmptyString" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "env": { "type": "object", "additionalProperties": { "type": "string" } },
+        "url": { "type": "string", "pattern": "^\\s*[hH][tT][tT][pP][sS]?://[^/\\s]+" },
+        "headers": { "type": "object", "additionalProperties": { "type": "string" } }
+      },
+      "oneOf": [{ "required": ["command"] }, { "required": ["url"] }]
+    },
+    "policyHooks": { "type": "array", "items": { "$ref": "#/$defs/policyHookSource" } },
+    "policyHookSource": {
+      "type": "object",
+      "required": ["format", "path"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "format": { "$ref": "#/$defs/nonEmptyString" },
+        "path": { "$ref": "#/$defs/nonEmptyString" },
+        "repository": { "$ref": "#/$defs/requiredRepos/items" },
+        "strict": { "type": "boolean", "default": false },
+        "onAsk": { "type": "string", "enum": ["deny", "fail_run"], "default": "deny" },
+        "allowDeferred": { "type": "boolean", "default": false }
+      },
+      "if": { "required": ["allowDeferred"], "properties": { "allowDeferred": { "const": true } } },
+      "then": { "required": ["repository"] }
+    },
+    "networkPolicy": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "allowedHosts": { "type": "array", "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "deniedHosts": { "type": "array", "items": { "$ref": "#/$defs/nonEmptyString" } }
+      }
+    },
+    "cloudIdentities": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "aws": {
+          "type": "object",
+          "required": ["roleArn"],
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": { "roleArn": { "$ref": "#/$defs/nonEmptyString" } }
+        },
+        "gcp": {
+          "type": "object",
+          "required": ["projectNumber", "workloadIdentityFederationPoolId", "workloadIdentityFederationProviderId"],
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "projectNumber": { "$ref": "#/$defs/nonEmptyString" },
+            "serviceAccountEmail": { "$ref": "#/$defs/nonEmptyString" },
+            "workloadIdentityFederationPoolId": { "$ref": "#/$defs/nonEmptyString" },
+            "workloadIdentityFederationProviderId": { "$ref": "#/$defs/nonEmptyString" }
+          }
+        }
+      }
+    },
+    "harnessAuth": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "source": { "type": "string", "enum": ["secret", "environment"] },
+        "secretName": { "$ref": "#/$defs/secretName" }
+      },
+      "if": { "type": "object" },
+      "then": {
+        "required": ["source"],
+        "allOf": [
+          { "if": { "properties": { "source": { "const": "secret" } } }, "then": { "required": ["secretName"] } },
+          { "if": { "properties": { "source": { "const": "environment" } } }, "then": { "not": { "required": ["secretName"] } } }
+        ]
+      }
+    },
+    "harnessCommon": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "type": { "$ref": "#/$defs/nullableNonEmptyString", "examples": ["claude-code", "codex", "gemini"] },
+        "model": { "$ref": "#/$defs/clearableString" },
+        "reasoningLevel": { "$ref": "#/$defs/clearableString" },
+        "auth": { "$ref": "#/$defs/harnessAuth" }
+      }
+    },
+    "harnessDefault": {
+      "allOf": [
+        { "$ref": "#/$defs/harnessCommon" },
+        {
+          "required": ["type", "model"],
+          "properties": {
+            "type": { "$ref": "#/$defs/nonEmptyString" },
+            "model": { "type": "string" },
+            "reasoningLevel": { "$ref": "#/$defs/nullableNonEmptyString" }
+          }
+        }
+      ]
+    },
+    "harnessOverride": {
+      "allOf": [
+        { "$ref": "#/$defs/harnessCommon" },
+        {
+          "anyOf": [
+            { "required": ["type"], "properties": { "type": { "type": "string" } } },
+            { "required": ["model"], "properties": { "model": { "type": "string" } } },
+            { "required": ["reasoningLevel"] },
+            { "required": ["auth"] }
+          ]
+        }
+      ]
+    },
+    "modelDefault": { "$ref": "#/$defs/nonEmptyString" },
+    "modelOverride": { "$ref": "#/$defs/nullableNonEmptyString" },
+    "modelXorHarnessRequired": { "oneOf": [{ "required": ["model"] }, { "required": ["harness"] }] },
+    "modelXorHarnessOptional": { "not": { "required": ["model", "harness"] } },
+    "environmentRef": { "$ref": "#/$defs/nullableNonEmptyString" },
+    "validatedBy": {
+      "type": "object",
+      "required": ["trial", "runId", "at", "result"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "trial": { "$ref": "#/$defs/nonEmptyString", "description": "Trial suite slug." },
+        "runId": { "$ref": "#/$defs/nonEmptyString" },
+        "at": { "type": "string", "format": "date-time" },
+        "result": { "type": "string", "enum": ["passed", "failed"] }
+      }
+    },
+    "requiredRepos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["owner", "name"],
+        "additionalProperties": false,
+        "patternProperties": { "^x-": {} },
+        "properties": {
+          "owner": { "$ref": "#/$defs/nonEmptyString" },
+          "name": { "$ref": "#/$defs/nonEmptyString" },
+          "codeHost": { "$ref": "#/$defs/codeHost" }
+        }
+      }
+    },
+
+    "sharedRef": {
+      "type": "object",
+      "required": ["source"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "source": { "$ref": "#/$defs/nonEmptyString", "description": "Runtime-resolved reference to a shared component. See SPEC.md section 9 (Portability): a conformant runtime must document a customer-resolvable path for every source scheme it accepts." },
+        "version": { "$ref": "#/$defs/nonEmptyString", "description": "Version selector (exact version, range, or a runtime-defined moving tag)." }
+      }
+    },
+
+    "agent": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "agents/<name>/agent.md frontmatter",
+      "properties": {
+        "import": { "$ref": "#/$defs/sharedRef" },
+        "params": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/nonEmptyString" },
+          "additionalProperties": { "$ref": "#/$defs/promptParam" }
+        },
+        "description": { "$ref": "#/$defs/optionalText" },
+        "role": { "$ref": "#/$defs/agentRole" },
+        "spawnableBy": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "model": { "$ref": "#/$defs/modelOverride" },
+        "harness": { "$ref": "#/$defs/harnessOverride" },
+        "environment": { "$ref": "#/$defs/environmentRef" },
+        "secrets": { "$ref": "#/$defs/secrets" },
+        "mcpServers": { "$ref": "#/$defs/mcpServers" },
+        "requiredRepos": { "$ref": "#/$defs/requiredRepos" },
+        "policyHooks": { "$ref": "#/$defs/policyHooks" },
+        "networkPolicy": { "$ref": "#/$defs/networkPolicy" },
+        "validatedBy": { "$ref": "#/$defs/validatedBy" }
+      },
+      "dependentRequired": { "params": ["import"] },
+      "allOf": [{ "$ref": "#/$defs/modelXorHarnessOptional" }]
+    },
+    "promptParam": {
+      "oneOf": [
+        { "$ref": "#/$defs/nonEmptyString" },
+        { "type": "object", "required": ["text"], "additionalProperties": false, "properties": { "text": { "$ref": "#/$defs/nonEmptyString" } } }
+      ]
+    },
+
+    "trigger": {
+      "type": "object",
+      "required": ["on"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "triggers/<name>/trigger.md frontmatter",
+      "properties": {
+        "displayName": { "$ref": "#/$defs/nullableNonEmptyString" },
+        "enabled": { "type": "boolean", "default": true },
+        "agent": { "$ref": "#/$defs/nonEmptyString" },
+        "stage": { "$ref": "#/$defs/nonEmptyString" },
+        "model": { "$ref": "#/$defs/modelOverride" },
+        "harness": { "$ref": "#/$defs/harnessOverride" },
+        "environment": { "$ref": "#/$defs/environmentRef" },
+        "secrets": { "$ref": "#/$defs/secrets" },
+        "mcpServers": { "$ref": "#/$defs/mcpServers" },
+        "requiredRepos": { "$ref": "#/$defs/requiredRepos" },
+        "on": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/eventRef" } }
+      },
+      "allOf": [
+        { "$ref": "#/$defs/modelXorHarnessOptional" },
+        {
+          "if": { "required": ["stage"] },
+          "then": {
+            "not": {
+              "anyOf": [
+                { "required": ["agent"] }, { "required": ["model"] }, { "required": ["harness"] },
+                { "required": ["environment"] }, { "required": ["secrets"] }, { "required": ["mcpServers"] },
+                { "required": ["requiredRepos"] }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "eventRef": {
+      "type": "object",
+      "required": ["source", "event"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "source": { "$ref": "#/$defs/nonEmptyString", "examples": ["code-host", "issue-tracker", "chat", "schedule", "webhook"] },
+        "event": { "$ref": "#/$defs/nonEmptyString", "examples": ["pull_request_opened", "issue_created", "cron_fired"] },
+        "filter": { "type": "object" },
+        "schedule": {
+          "type": "object",
+          "required": ["cron"],
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "name": { "$ref": "#/$defs/optionalText" },
+            "cron": {
+              "$ref": "#/$defs/nonEmptyString",
+              "pattern": "^\\s*(@(annually|yearly|monthly|weekly|daily|midnight|hourly)|@every\\s+\\S+|(\\S+\\s+){4}\\S+)\\s*$"
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "source": { "const": "schedule" }, "event": { "const": "cron_fired" } }, "required": ["source", "event"] },
+          "then": { "required": ["schedule"] },
+          "else": { "not": { "required": ["schedule"] } }
+        }
+      ]
+    },
+
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "environments/<name>.yaml",
+      "properties": {
+        "description": { "$ref": "#/$defs/optionalText" },
+        "setupCommands": { "type": "array", "items": { "type": ["string", "null"] } },
+        "instanceShape": {
+          "type": "object",
+          "required": ["vcpus", "memoryGb"],
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": { "vcpus": { "type": "integer", "minimum": 1 }, "memoryGb": { "type": "integer", "minimum": 1 } }
+        },
+        "capabilities": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": { "computerUse": { "type": "boolean", "default": false } }
+        },
+        "platform": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "os": { "type": "string", "enum": ["linux", "macos", "windows"], "default": "linux" },
+            "arch": { "type": "string", "enum": ["x86_64", "aarch64"] },
+            "linux": {
+              "type": "object",
+              "required": ["image"],
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": {
+                "image": { "$ref": "#/$defs/nonEmptyString" },
+                "registryCredentialSecretName": { "$ref": "#/$defs/secretName" }
+              }
+            },
+            "mac": {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": { "^x-": {} },
+              "properties": { "version": { "$ref": "#/$defs/nonEmptyString" } }
+            }
+          }
+        }
+      }
+    },
+
+    "webhook": {
+      "type": "object",
+      "required": ["secretName"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "webhooks/<name>.yaml",
+      "properties": {
+        "authMode": { "type": "string", "enum": ["token", "url-token", "signature"], "default": "token" },
+        "signatureScheme": { "$ref": "#/$defs/nonEmptyString" },
+        "secretName": { "$ref": "#/$defs/secretName" },
+        "deliveryIdHeader": { "$ref": "#/$defs/nonEmptyString" },
+        "enabled": { "type": "boolean", "default": true }
+      },
+      "allOf": [
+        {
+          "if": { "required": ["authMode"], "properties": { "authMode": { "const": "signature" } } },
+          "then": { "required": ["signatureScheme"] },
+          "else": { "not": { "required": ["signatureScheme"] } }
+        }
+      ]
+    },
+
+    "taskScopeMode": { "const": "task" },
+
+    "evaluator": {
+      "type": "object",
+      "required": ["name", "labels", "passingScore"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "evaluators/<slug>/evaluator.md frontmatter",
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "description": { "$ref": "#/$defs/optionalText" },
+        "agents": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "stages": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "scopeMode": { "$ref": "#/$defs/taskScopeMode" },
+        "labels": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "required": ["value", "score"],
+            "additionalProperties": false,
+            "patternProperties": { "^x-": {} },
+            "properties": {
+              "value": { "$ref": "#/$defs/nonEmptyString" },
+              "score": { "type": "number", "minimum": 0, "maximum": 1 },
+              "description": { "$ref": "#/$defs/optionalText" }
+            }
+          }
+        },
+        "passingScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "samplingRate": { "type": "number", "minimum": 0, "maximum": 100, "default": 100 },
+        "model": { "$ref": "#/$defs/nonEmptyString" },
+        "environment": { "$ref": "#/$defs/environmentRef" },
+        "secrets": { "$ref": "#/$defs/secrets" },
+        "mcpServers": { "$ref": "#/$defs/mcpServers" }
+      },
+      "oneOf": [
+        { "required": ["agents"], "not": { "anyOf": [{ "required": ["stages"] }, { "required": ["scopeMode"] }] } },
+        { "required": ["stages"], "not": { "anyOf": [{ "required": ["agents"] }, { "required": ["scopeMode"] }] } },
+        { "required": ["scopeMode"], "not": { "anyOf": [{ "required": ["agents"] }, { "required": ["stages"] }] } }
+      ]
+    },
+
+    "trialSuite": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "trials/<suite-slug>/suite.yaml",
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "description": { "$ref": "#/$defs/optionalText" },
+        "agent": { "$ref": "#/$defs/nonEmptyString" },
+        "stage": { "$ref": "#/$defs/nonEmptyString" },
+        "scopeMode": { "$ref": "#/$defs/taskScopeMode" },
+        "configurations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "patternProperties": { "^x-": {} },
+            "properties": {
+              "name": { "$ref": "#/$defs/nonEmptyString" },
+              "agents": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["agent"],
+                  "additionalProperties": false,
+                  "patternProperties": { "^x-": {} },
+                  "properties": {
+                    "agent": { "$ref": "#/$defs/nonEmptyString" },
+                    "model": { "$ref": "#/$defs/modelDefault" },
+                    "harness": { "$ref": "#/$defs/harnessDefault" }
+                  },
+                  "allOf": [{ "$ref": "#/$defs/modelXorHarnessRequired" }]
+                }
+              }
+            }
+          }
+        },
+        "cases": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } }
+      },
+      "oneOf": [
+        { "required": ["agent"], "not": { "anyOf": [{ "required": ["stage"] }, { "required": ["scopeMode"] }] } },
+        { "required": ["stage"], "not": { "anyOf": [{ "required": ["agent"] }, { "required": ["scopeMode"] }] } },
+        { "required": ["scopeMode"], "not": { "anyOf": [{ "required": ["agent"] }, { "required": ["stage"] }] } }
+      ]
+    },
+    "trialCase": {
+      "type": "object",
+      "required": ["title", "prompt", "successCriteria"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "trials/<suite-slug>/cases/<case-slug>.yaml",
+      "properties": {
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "prompt": { "$ref": "#/$defs/nonEmptyString" },
+        "successCriteria": { "$ref": "#/$defs/nonEmptyString" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "startingRepoRefs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["codeHost", "owner", "repo", "ref"],
+            "additionalProperties": false,
+            "patternProperties": { "^x-": {} },
+            "properties": {
+              "codeHost": { "$ref": "#/$defs/codeHost" },
+              "owner": { "type": "string", "pattern": "^[^\\s/:@]+(/[^\\s/:@]+)*$" },
+              "repo": { "type": "string", "pattern": "^[^\\s/:@]+$" },
+              "ref": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" }
+            }
+          }
+        }
+      }
+    },
+
+    "scenarioSuite": {
+      "type": "object",
+      "required": ["name", "minSatisfaction", "cases"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "scenarios/<suite-slug>/suite.yaml",
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "description": { "$ref": "#/$defs/optionalText" },
+        "minSatisfaction": { "type": "number", "minimum": 0, "maximum": 1 },
+        "cases": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } }
+      }
+    },
+    "scenarioCase": {
+      "type": "object",
+      "required": ["title", "acceptance"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "title": "scenarios/<suite-slug>/cases/<case-slug>.yaml — content hidden from the implementing agent per SPEC.md section 8.1",
+      "properties": {
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "setup": { "$ref": "#/$defs/optionalText" },
+        "acceptance": { "$ref": "#/$defs/nonEmptyString" },
+        "command": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+
+    "approvalGate": {
+      "type": "object",
+      "required": ["kind", "prompt", "outputs"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "kind": { "type": "string", "enum": ["spec", "design", "diff", "custom"] },
+        "when": { "$ref": "#/$defs/nonEmptyString" },
+        "prompt": { "$ref": "#/$defs/nonEmptyString" },
+        "outputs": { "$ref": "#/$defs/nonEmptyString" },
+        "requiredApprovers": { "type": "integer", "minimum": 1, "default": 1 }
+      }
+    },
+    "checkGate": {
+      "type": "object",
+      "required": ["command"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "command": {
+          "oneOf": [
+            { "$ref": "#/$defs/nonEmptyString" },
+            { "type": "array", "minItems": 1, "items": { "type": "string" } }
+          ]
+        },
+        "when": { "$ref": "#/$defs/nonEmptyString" },
+        "workingDirectory": { "$ref": "#/$defs/nonEmptyString" },
+        "environment": { "type": "object", "additionalProperties": { "type": "string" } },
+        "timeoutSeconds": { "type": "integer", "minimum": 1 },
+        "retries": {
+          "type": "object",
+          "additionalProperties": false,
+          "patternProperties": { "^x-": {} },
+          "properties": {
+            "max": { "type": "integer", "minimum": 0, "default": 0 },
+            "backoffSeconds": { "type": "integer", "minimum": 0, "default": 0 }
+          }
+        },
+        "onFailure": { "type": "string", "enum": ["block", "warn"], "default": "block" }
+      }
+    },
+    "holdoutBinding": {
+      "type": "object",
+      "required": ["suite"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "suite": { "$ref": "#/$defs/nonEmptyString" },
+        "minSatisfaction": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+
+    "stageName": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/]*[^\\s/][^/]*$",
+      "not": { "enum": ["start", "end", "lead"] }
+    },
+    "agentFrom": {
+      "type": "object",
+      "required": ["fact", "map"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "fact": { "$ref": "#/$defs/nonEmptyString" },
+        "map": { "type": "object", "propertyNames": { "$ref": "#/$defs/nonEmptyString" }, "additionalProperties": { "$ref": "#/$defs/nonEmptyString" } }
+      }
+    },
+    "edgeTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "stage": { "$ref": "#/$defs/nonEmptyString" },
+        "stages": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } },
+        "when": { "$ref": "#/$defs/nonEmptyString" },
+        "on": { "$ref": "#/$defs/eventRef" },
+        "join": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/nonEmptyString" } }
+      },
+      "oneOf": [
+        { "required": ["stage"], "not": { "required": ["stages"] } },
+        { "required": ["stages"], "not": { "anyOf": [{ "required": ["stage"] }, { "required": ["join"] }, { "required": ["on"] }] } }
+      ]
+    },
+    "edges": {
+      "oneOf": [
+        { "$ref": "#/$defs/nonEmptyString" },
+        { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/edgeTarget" } }
+      ]
+    },
+    "start": {
+      "type": "object",
+      "required": ["to"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": { "to": { "$ref": "#/$defs/edges" } }
+    },
+    "stages": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/stageName" },
+      "additionalProperties": { "$ref": "#/$defs/stage" }
+    },
+    "importParams": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/stageName" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/nonEmptyString" },
+        "additionalProperties": { "$ref": "#/$defs/promptParam" }
+      }
+    },
+    "importStaffing": {
+      "type": "object",
+      "propertyNames": { "anyOf": [{ "$ref": "#/$defs/stageName" }, { "const": "lead" }] },
+      "additionalProperties": { "$ref": "#/$defs/nonEmptyString" }
+    },
+    "importAgents": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/nonEmptyString" },
+      "additionalProperties": { "$ref": "#/$defs/nonEmptyString" }
+    },
+    "importGateOverrides": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/stageName" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "when": { "type": "string" },
+            "prompt": { "$ref": "#/$defs/nonEmptyString" },
+            "outputs": { "$ref": "#/$defs/nonEmptyString" }
+          }
+        }
+      }
+    },
+    "stage": {
+      "type": "object",
+      "required": ["to"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "displayName": { "$ref": "#/$defs/nullableNonEmptyString" },
+        "description": { "$ref": "#/$defs/optionalText" },
+        "agent": { "$ref": "#/$defs/nonEmptyString" },
+        "agentFrom": { "$ref": "#/$defs/agentFrom" },
+        "import": { "$ref": "#/$defs/sharedRef" },
+        "params": { "$ref": "#/$defs/importParams" },
+        "staffing": { "$ref": "#/$defs/importStaffing" },
+        "agents": { "$ref": "#/$defs/importAgents" },
+        "gateOverrides": { "$ref": "#/$defs/importGateOverrides" },
+        "inputs": { "type": "string" },
+        "outputs": { "type": "string" },
+        "prompt": {
+          "oneOf": [
+            { "$ref": "#/$defs/nonEmptyString" },
+            { "type": "object", "required": ["file"], "additionalProperties": false, "properties": { "file": { "$ref": "#/$defs/nonEmptyString" } } }
+          ]
+        },
+        "approvals": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/nonEmptyString" },
+          "additionalProperties": { "$ref": "#/$defs/approvalGate" }
+        },
+        "checks": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/nonEmptyString" },
+          "additionalProperties": { "$ref": "#/$defs/checkGate" }
+        },
+        "holdout": { "$ref": "#/$defs/holdoutBinding" },
+        "to": { "$ref": "#/$defs/edges" },
+        "start": { "$ref": "#/$defs/start" },
+        "stages": { "$ref": "#/$defs/stages" }
+      },
+      "not": { "required": ["agent", "agentFrom"] },
+      "if": { "required": ["import"] },
+      "then": { "properties": { "agent": false, "agentFrom": false, "prompt": false, "start": false, "stages": false } },
+      "else": {
+        "anyOf": [{ "required": ["agent"] }, { "required": ["agentFrom"] }],
+        "properties": { "params": false, "staffing": false, "agents": false, "gateOverrides": false },
+        "oneOf": [
+          { "required": ["prompt"], "properties": { "start": false, "stages": false } },
+          { "required": ["start", "stages"], "properties": { "prompt": false } }
+        ]
+      }
+    },
+    "closesOn": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["on"],
+        "additionalProperties": false,
+        "patternProperties": { "^x-": {} },
+        "properties": {
+          "on": { "$ref": "#/$defs/eventRef" },
+          "from": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/nonEmptyString" } },
+          "when": { "$ref": "#/$defs/nonEmptyString" }
+        }
+      }
+    },
+    "pipeline": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": { "^x-": {} },
+      "properties": {
+        "import": { "$ref": "#/$defs/sharedRef" },
+        "params": { "$ref": "#/$defs/importParams" },
+        "staffing": { "$ref": "#/$defs/importStaffing" },
+        "agents": { "$ref": "#/$defs/importAgents" },
+        "gateOverrides": { "$ref": "#/$defs/importGateOverrides" },
+        "agent": { "$ref": "#/$defs/nonEmptyString" },
+        "start": { "$ref": "#/$defs/start" },
+        "stages": { "$ref": "#/$defs/stages" },
+        "closesOn": { "$ref": "#/$defs/closesOn" }
+      },
+      "if": { "required": ["import"] },
+      "then": { "properties": { "agent": false, "start": false, "stages": false } },
+      "else": {
+        "required": ["agent", "start", "stages"],
+        "properties": { "params": false, "staffing": false, "agents": false, "gateOverrides": false }
+      }
+    }
+  }
+}

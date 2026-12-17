@@ -1,0 +1,8 @@
+name: Storefront acceptance holdout
+description: >-
+  Hidden acceptance scenarios for the implement stage. The implementing
+  agent never sees case content, only which case identifiers failed.
+minSatisfaction: 0.8
+cases:
+  - checkout-discount-stacking
+  - cart-currency-rounding

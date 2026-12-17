@@ -1,0 +1,9 @@
+title: Discount codes do not stack unless explicitly allowed
+setup: >-
+  Seed a cart with two discount codes, only one of which has
+  `stackable: true`.
+acceptance: >-
+  Applying both codes at checkout must apply only the stackable one plus
+  the single highest-value non-stackable code, never both non-stackable
+  codes, and the order total must match the expected value in the fixture.
+command: php artisan test --filter=DiscountStackingAcceptanceTest

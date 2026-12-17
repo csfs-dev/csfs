@@ -1,0 +1,8 @@
+title: Fix duplicate charge on retried payment webhook
+prompt: Make webhook ingestion idempotent and add a regression test.
+successCriteria: Deduplicates concurrent deliveries by event ID and adds a passing test.
+startingRepoRefs:
+  - codeHost: github
+    owner: acme-eng
+    repo: payments-api
+    ref: "4b825dc642cb6eb9a060e54bf8d69288fbee4904"

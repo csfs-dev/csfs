@@ -1,0 +1,3 @@
+name: Checkout holdout
+minSatisfaction: 0.75
+cases: [discount-stacking]

@@ -1,0 +1,109 @@
+csfsVersion: "0.1"
+name: storefront-feature-pipeline
+description: >-
+  Laravel API + TypeScript storefront feature pipeline. Three human approval
+  gates (spec, design, diff) plus a holdout acceptance-scenario gate on the
+  implement stage.
+
+codeHosts:
+  - github
+
+repositories:
+  - owner: acme-eng
+    name: storefront-api
+  - owner: acme-eng
+    name: storefront-web
+
+secrets:
+  - NPM_READ_TOKEN
+  - COMPOSER_AUTH_TOKEN
+
+agentDefaults:
+  model: claude-sonnet-4-6
+  environment: php-node-standard
+  secrets:
+    - NPM_READ_TOKEN
+
+pipeline:
+  agent: lead
+  start:
+    to: triage
+
+  stages:
+    triage:
+      agent: lead
+      outputs: Scope assessment, affected repositories, and whether a spec is needed.
+      prompt: Research and assess the scope of the incoming request.
+      to:
+        - stage: spec
+          when: A spec is needed, or the requester asked for one.
+        - stage: implement
+          when: Well-defined single-service change, no spec needed.
+
+    spec:
+      agent: implement
+      outputs: Technical spec document and verification plan.
+      prompt:
+        file: stages/spec.md
+      approvals:
+        spec_signoff:
+          kind: spec
+          prompt: Review the spec and confirm whether it is approved to build.
+          outputs: "'approved' to proceed to implementation, or 'revise' with feedback."
+      to:
+        - stage: spec
+          when: The spec gate returned 'revise' with feedback.
+        - stage: implement
+          when: The spec gate returned 'approved'.
+
+    implement:
+      agent: implement
+      inputs: Triage context and approved spec document, if one was produced.
+      outputs: Pull request URL and test verification summary.
+      prompt:
+        file: stages/implement.md
+      approvals:
+        design_signoff:
+          kind: design
+          when: The change modifies a database schema or a public API contract.
+          prompt: Review the schema or API change and confirm it is safe to build.
+          outputs: "'approved' to proceed, or 'revise' with feedback."
+      checks:
+        lint:
+          command: [composer, run, lint]
+          onFailure: block
+        typecheck:
+          command: npm run typecheck --workspace=storefront-web
+          onFailure: block
+        test:
+          command: [composer, run, test]
+          timeoutSeconds: 1800
+          retries:
+            max: 1
+            backoffSeconds: 15
+          onFailure: block
+      holdout:
+        suite: acceptance-holdout
+        minSatisfaction: 0.8
+      to: review
+
+    review:
+      agent: review
+      inputs: Pull request URL and verification summary from implement.
+      outputs: Review decision and any requested changes.
+      prompt: Review the pull request opened by the implement agent.
+      approvals:
+        diff_signoff:
+          kind: diff
+          prompt: Review the diff for correctness, scope, and test coverage.
+          outputs: "'approved' to merge, or 'revise' with requested changes."
+      to:
+        - stage: implement
+          when: The diff gate returned 'revise' with feedback.
+        - stage: handoff
+          when: The diff gate returned 'approved'.
+
+    handoff:
+      agent: lead
+      prompt: Respond with the result and link the pull request.
+      to: end

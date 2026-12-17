@@ -1,0 +1,57 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "https://github.com/acme-eng/storefront-api/pull/482",
+      "digest": { "gitCommit": "a3f1c9e2b7d4e6f0a1c8b5d9e2f4a6c8b0d2e4f6" }
+    }
+  ],
+  "predicateType": "https://csfs.dev/evidence/v0.1",
+  "predicate": {
+    "factory": { "name": "storefront-feature-pipeline", "csfsVersion": "0.1" },
+    "run": {
+      "id": "run-2026-12-17-0042",
+      "startedAt": "2026-12-17T03:12:00Z",
+      "endedAt": "2026-12-17T03:58:21Z"
+    },
+    "agent": {
+      "name": "implement",
+      "role": "implement",
+      "model": "claude-opus-4-6",
+      "harness": "claude-code"
+    },
+    "specRef": "docs/specs/2026-12-discount-stacking.md",
+    "stage": "implement",
+    "approvals": [
+      {
+        "name": "design_signoff",
+        "kind": "design",
+        "decision": "approved",
+        "approvers": [
+          { "id": "gh:acme-eng/jmartin", "name": "J. Martin", "decidedAt": "2026-12-17T03:20:05Z" }
+        ]
+      }
+    ],
+    "checks": [
+      { "name": "lint", "command": "composer run lint", "exitCode": 0, "attempts": 1, "outcome": "passed" },
+      { "name": "typecheck", "command": "npm run typecheck --workspace=storefront-web", "exitCode": 0, "attempts": 1, "outcome": "passed" },
+      { "name": "test", "command": "composer run test", "exitCode": 0, "attempts": 2, "outcome": "passed" }
+    ],
+    "scenarios": {
+      "suite": "acceptance-holdout",
+      "satisfaction": 1.0,
+      "failed": []
+    },
+    "cost": {
+      "inputTokens": 184320,
+      "outputTokens": 9640,
+      "retries": 1,
+      "usdEstimate": 3.87
+    },
+    "changeRefs": {
+      "commit": "a3f1c9e2b7d4e6f0a1c8b5d9e2f4a6c8b0d2e4f6",
+      "pullRequest": "https://github.com/acme-eng/storefront-api/pull/482",
+      "repository": { "codeHost": "github", "owner": "acme-eng", "name": "storefront-api" }
+    }
+  }
+}

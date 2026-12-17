@@ -1,0 +1,10 @@
+csfsVersion: "0.1"
+name: fixture-both
+repositories:
+  - owner: acme
+    name: widget
+agentDefaults:
+  model: claude-sonnet-4-6
+  harness:
+    type: claude-code
+    model: claude-opus-4-6

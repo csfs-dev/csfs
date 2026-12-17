@@ -1,0 +1,14 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "predicateType": "https://csfs.dev/evidence/v0.1",
+  "predicate": {
+    "factory": { "name": "fixture", "csfsVersion": "0.1" },
+    "run": { "id": "r1", "startedAt": "2026-01-01T00:00:00Z", "endedAt": "2026-01-01T00:05:00Z" },
+    "agent": { "name": "implement", "role": "implement", "model": "claude-sonnet-4-6" },
+    "stage": "implement",
+    "approvals": [],
+    "checks": [],
+    "cost": {},
+    "changeRefs": {}
+  }
+}
