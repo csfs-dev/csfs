@@ -3,24 +3,36 @@
 // schemas and fixtures it cites, instead of trusting the prose.
 //
 // For every table row in that file:
-//   1. Every `$defs/...` path it cites is resolved as a literal walk over
-//      the raw schema JSON (allOf/0 -> node.allOf[0], etc.). A path that
-//      does not resolve is reported.
+//   1. Every schema-path citation it makes is resolved as a literal walk
+//      over the raw schema JSON (allOf/0 -> node.allOf[0], etc.), in
+//      whichever of the forms the table actually uses:
+//        - bare "$defs/<def>[/<tail>]"
+//        - "<schema-file>.json#/$defs/<def>[/<tail>]"
+//        - "<schema-file>.json#/properties/<prop>[/<tail>]" (root-level)
+//        - bare "<def>/<tail>" where <def> is itself a literal $defs key
+//      A span that LOOKS like an attempt at one of these forms (matches a
+//      recognized prefix, or is a slash-joined run of bare identifiers)
+//      but does not resolve is reported as a problem -- it is never
+//      silently skipped. Only spans that match none of these forms at all
+//      (ordinary field names, file paths, directory mentions) are treated
+//      as plain prose.
 //   2. Every fixture it cites (conformance/valid/, conformance/invalid/,
 //      or examples/) is re-validated live, independently of
 //      conformance/invalid/expectations.json, against the schema named by
 //      its own filename prefix.
-//   3. When a row cites a `$defs/...` path *and* an invalid fixture
-//      together, the row's claim is only correct if that fixture's actual
-//      ajv error has a schemaPath containing the cited path's tail (the
-//      part after $defs/<name>/). A row can cite a real path that exists
-//      in the schema while still being wrong about what it enforces, if a
-//      *different* part of that same def rejects the fixture -- this is
-//      exactly the bug this script exists to catch, found by codex's delta
-//      review pass 3 (an `else/oneOf` citation for a rule actually enforced
-//      by that def's `if`/`then` branch).
+//   3. When a row cites a schema path *and* an invalid fixture together,
+//      the row's claim is only correct if that fixture's actual ajv error
+//      has a schemaPath containing the cited path's tail, or (for a
+//      `required` violation, where the missing property's name lives in
+//      error.params.missingProperty rather than schemaPath) names that
+//      property. A row can cite a real path that exists in the schema
+//      while still being wrong about what it enforces, if a *different*
+//      part of that same def rejects the fixture -- this is exactly the
+//      bug this script exists to catch (codex's delta review pass 3: an
+//      `else/oneOf` citation for a rule actually enforced by that def's
+//      `if`/`then` branch).
 //
-// Rows that cite neither a `$defs/...` path nor a fixture (runtime-only,
+// Rows that cite neither a schema path nor a fixture (runtime-only,
 // process-level, or author-responsibility rows) are intentionally not
 // checked here -- there is nothing in the schema or fixture set for them
 // to be checked against.
@@ -54,40 +66,96 @@ const bodyOnlyFixtures = new Set(
 );
 
 const FIXTURE_RE = /^(conformance\/(valid|invalid)\/|examples\/)[\w./-]+\.(yaml|yml|json|md)$/;
-const DEFS_RE = /^\$defs\/[\w./-]+$/;
+
+const SCHEMA_FILES = {
+  "csfs-0.1.schema.json": csfsSchema,
+  "schema/csfs-0.1.schema.json": csfsSchema,
+  "evidence-0.1.schema.json": evidenceSchema,
+  "schema/evidence-0.1.schema.json": evidenceSchema,
+};
 
 function backtickSpans(line) {
   return [...line.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
 }
 
-// A literal walk over the raw schema object: "allOf/0/then" -> node.allOf[0].then.
-// Numeric segments index into arrays; everything else is a property name.
-function resolvePath(root, defsRef) {
-  const segments = defsRef.split("/").slice(1); // drop leading "$defs"
-  const defName = segments.shift();
-  let node = root.$defs?.[defName];
-  if (node === undefined) return { ok: false, reason: `$defs.${defName} does not exist` };
-  let walked = `$defs/${defName}`;
+// A literal walk over a raw schema object: segments like
+// ["allOf","0","then"] -> node.allOf[0].then. Numeric segments index into
+// arrays; everything else is a property name.
+function walk(node, segments) {
+  let walked = "";
   for (const seg of segments) {
     const key = /^\d+$/.test(seg) ? Number(seg) : seg;
     if (node == null || typeof node !== "object" || !(key in node)) {
-      return { ok: false, reason: `no "${seg}" under ${walked}` };
+      return { ok: false, reason: `no "${seg}" under ${walked || "<root>"}` };
     }
     node = node[key];
-    walked += `/${seg}`;
+    walked += (walked ? "/" : "") + seg;
   }
   return { ok: true, node };
 }
 
-function schemaRootFor(defsRef) {
-  // Both schema files use $defs; "evidence#/$defs/statement"-style citations
-  // in this table are always written as a bare "$defs/statement" and mean
-  // the evidence schema, since the root csfs schema has no such def -- try
-  // csfs first, fall back to evidence.
-  const defName = defsRef.split("/")[1];
-  if (csfsSchema.$defs?.[defName]) return csfsSchema;
-  if (evidenceSchema.$defs?.[defName]) return evidenceSchema;
-  return null;
+// Parses one backtick span as a schema-path citation. Returns:
+//   null                           -- not a citation at all; plain prose
+//   { ok: false, reason }          -- looked like a citation, didn't resolve
+//   { ok: true, tail }             -- resolved; `tail` is the segment list
+//                                      after the def name (or after
+//                                      "properties", for a root path) --
+//                                      used later to cross-check a
+//                                      fixture's actual rejection reason.
+function parseCitation(span) {
+  let rest = span;
+  let explicitSchema = null;
+
+  const fileMatch = rest.match(/^([\w./-]+\.json)#\/(.+)$/);
+  if (fileMatch) {
+    explicitSchema = SCHEMA_FILES[fileMatch[1]];
+    if (!explicitSchema) return { ok: false, reason: `citation names unknown schema file "${fileMatch[1]}"` };
+    rest = fileMatch[2];
+  }
+
+  if (rest.startsWith("$defs/")) {
+    const segments = rest.split("/").slice(1);
+    const defName = segments.shift();
+    const schemas = explicitSchema ? [explicitSchema] : [csfsSchema, evidenceSchema];
+    for (const schema of schemas) {
+      const def = schema.$defs?.[defName];
+      if (def !== undefined) {
+        const result = walk(def, segments);
+        if (!result.ok) return { ok: false, reason: `$defs.${defName}: ${result.reason}` };
+        return { ok: true, tail: segments };
+      }
+    }
+    return { ok: false, reason: `no $defs.${defName} in ${explicitSchema ? "the cited schema file" : "either schema file"}` };
+  }
+
+  if (rest.startsWith("properties/")) {
+    const schema = explicitSchema || csfsSchema;
+    const segments = rest.split("/");
+    const result = walk(schema, segments);
+    if (!result.ok) return { ok: false, reason: result.reason };
+    return { ok: true, tail: segments };
+  }
+
+  // A bare "<def>/<tail>" form with no "$defs/" or file prefix at all, e.g.
+  // "environment/allOf/0" -- only a candidate if every segment is a plain
+  // identifier (no dots, dashes, asterisks, angle brackets), which rules
+  // out ordinary file/doc-path mentions like "agents/*/agent.md" or
+  // "conformance/invalid/foo--bar.yaml".
+  if (/^[A-Za-z][A-Za-z0-9]*(\/[A-Za-z0-9]+)+$/.test(rest)) {
+    const segments = rest.split("/");
+    const defName = segments.shift();
+    for (const schema of [csfsSchema, evidenceSchema]) {
+      const def = schema.$defs?.[defName];
+      if (def !== undefined) {
+        const result = walk(def, segments);
+        if (!result.ok) return { ok: false, reason: `$defs.${defName}: ${result.reason}` };
+        return { ok: true, tail: segments };
+      }
+    }
+    return { ok: false, reason: `"${defName}" (from bare citation "${rest}") is not a $defs entry in either schema file` };
+  }
+
+  return null; // not a citation: a field name, file path, or other prose
 }
 
 // examples/ fixtures don't follow the "<ref>--description.ext" naming
@@ -110,6 +178,22 @@ function fixtureToRefAndDoc(fixturePath) {
   return { schemaRef, doc, absPath };
 }
 
+// Does a fixture's actual ajv error set support the claim encoded by a
+// citation's tail segments? A plain schemaPath substring match covers most
+// keywords; a `required` violation instead names the missing property in
+// error.params.missingProperty, with no trace of it in schemaPath, so that
+// is checked separately.
+function citationMatchesErrors(tail, errors) {
+  if (tail.length === 0) return true; // a whole-def citation makes no finer claim to check
+  const tailStr = tail.join("/");
+  return (errors || []).some((e) => {
+    if ((e.schemaPath || "").includes(tailStr)) return true;
+    if ((e.keyword || "") === tail[tail.length - 1]) return true;
+    if (e.params?.missingProperty && tail.includes(e.params.missingProperty)) return true;
+    return false;
+  });
+}
+
 const lines = text.split("\n");
 let rowsSeen = 0;
 let rowsChecked = 0;
@@ -122,35 +206,37 @@ for (const line of lines) {
   rowsSeen++;
 
   const spans = backtickSpans(line);
-  const defsRefs = [...new Set(spans.filter((s) => DEFS_RE.test(s)))];
   const fixtureRefs = [...new Set(spans.filter((s) => FIXTURE_RE.test(s)))];
-  if (defsRefs.length === 0 && fixtureRefs.length === 0) continue; // runtime-only row
-  rowsChecked++;
+  const citationSpans = spans.filter((s) => !FIXTURE_RE.test(s));
 
   const rowId = line.match(/^\|\s*(L\d+)/)[1];
   const rowPreview = line.slice(0, 100).replace(/\s+/g, " ");
 
-  // 1. Every cited $defs path must resolve in one of the two schema files.
-  const resolved = {};
-  for (const ref of defsRefs) {
-    const root = schemaRootFor(ref);
-    if (!root) {
-      problems.push(`[${rowId}] \`${ref}\`: no such $defs entry in either schema file (row: ${rowPreview})`);
-      continue;
-    }
-    const result = resolvePath(root, ref);
+  // 1. Every span that parses as a schema-path citation attempt must
+  //    resolve; one that looks like an attempt but doesn't is a problem,
+  //    not a skip (fail closed).
+  const resolvedTails = [];
+  let sawCitation = false;
+  for (const span of citationSpans) {
+    const result = parseCitation(span);
+    if (result === null) continue; // not a citation; ordinary prose
+    sawCitation = true;
     if (!result.ok) {
-      problems.push(`[${rowId}] \`${ref}\`: ${result.reason} (row: ${rowPreview})`);
+      problems.push(`[${rowId}] \`${span}\`: ${result.reason} (row: ${rowPreview})`);
     } else {
-      resolved[ref] = true;
+      resolvedTails.push(result.tail);
     }
   }
 
+  if (!sawCitation && fixtureRefs.length === 0) continue; // runtime-only row
+  rowsChecked++;
+
   // 2. Every cited fixture must independently re-validate as expected by
   //    its own location (conformance/invalid -> must fail;
-  //    conformance/valid or examples/ -> must pass).
+  //    conformance/valid or examples/ -> must pass), and, if the row also
+  //    cites a schema path, fail for that specific reason.
   for (const fixturePath of fixtureRefs) {
-    const { schemaRef, doc, absPath, error } = fixtureToRefAndDoc(fixturePath);
+    const { schemaRef, doc, error } = fixtureToRefAndDoc(fixturePath);
     if (error) {
       problems.push(`[${rowId}] ${error} (row: ${rowPreview})`);
       continue;
@@ -164,28 +250,17 @@ for (const line of lines) {
         problems.push(`[${rowId}] ${fixturePath} is cited as a rejected fixture, but [${schemaRef}] accepts it (row: ${rowPreview})`);
         continue;
       }
-      // 3. If the row also cites a $defs path, that path's tail must appear
-      //    in at least one of the fixture's actual ajv errors.
-      for (const ref of defsRefs) {
-        if (!resolved[ref]) continue; // already reported as unresolved above
-        const tail = ref.split("/").slice(2).join("/"); // drop "$defs/<name>"
-        const matches = (errors || []).some((e) => (e.schemaPath || "").includes(tail) || (e.keyword || "") === tail.split("/").pop());
-        if (!tail) continue; // a bare "$defs/<name>" with no tail names the whole def, nothing finer to match
-        if (!matches) {
+      for (const tail of resolvedTails) {
+        if (!citationMatchesErrors(tail, errors)) {
           problems.push(
-            `[${rowId}] fixture ${fixturePath} is rejected, but not by \`${ref}\` as the row claims -- ` +
-              `actual schemaPath(s): ${(errors || []).map((e) => e.schemaPath || e.keyword).join(", ")} (row: ${rowPreview})`
+            `[${rowId}] fixture ${fixturePath} is rejected, but not by \`${tail.join("/")}\` as the row claims -- ` +
+              `actual error(s): ${(errors || []).map((e) => e.schemaPath || e.keyword).join(", ")} (row: ${rowPreview})`
           );
         }
       }
-    } else {
-      if (!valid) {
-        problems.push(`[${rowId}] ${fixturePath} is cited as a valid/accepted fixture, but [${schemaRef}] rejects it: ${JSON.stringify(errors)} (row: ${rowPreview})`);
-      }
+    } else if (!valid) {
+      problems.push(`[${rowId}] ${fixturePath} is cited as a valid/accepted fixture, but [${schemaRef}] rejects it: ${JSON.stringify(errors)} (row: ${rowPreview})`);
     }
-
-    // The one body-non-emptiness rule (L70) is checked separately below,
-    // not via ajv; evaluator--empty-body.md is intentionally schema-valid.
   }
 }
 
@@ -198,7 +273,7 @@ if (text.includes("evaluator--empty-body.md")) {
   }
 }
 
-console.log(`${rowsSeen} rule rows found, ${rowsChecked} mechanically checked (cite a $defs path and/or a fixture).`);
+console.log(`${rowsSeen} rule rows found, ${rowsChecked} mechanically checked (cite a schema path and/or a fixture).`);
 console.log(`${problems.length} problem(s) found.`);
 for (const p of problems) console.log(`  - ${p}`);
 if (problems.length > 0) process.exitCode = 1;
