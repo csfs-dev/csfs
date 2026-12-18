@@ -1,11 +1,5 @@
-Common Software Factory Spec (CSFS)
+Third-party notices
 
-This project's directory layout, inheritance model, and benchmark-pinning
-approach are substantially derived from the Open Factory Spec (OFS),
-published by Warp.
-
-  Open Factory Spec
-  https://github.com/warpdotdev/open-factory-spec
   Copyright (c) 2026 Warp
 
   MIT License
@@ -27,8 +21,3 @@ published by Warp.
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
-
-No OFS text, file names, or field names are copied verbatim into this
-project's normative text; CSFS renames and restructures the concepts it
-derives from OFS. See docs/ofs-mapping.md for the field-by-field
-correspondence. CSFS is not affiliated with or endorsed by Warp.

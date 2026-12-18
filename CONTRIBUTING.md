@@ -7,7 +7,7 @@ CSFS changes through an open RFC process. This keeps the spec's direction visibl
 1. Open an issue describing the problem, not just the proposed field. State what a factory author or runtime cannot currently express, and why the gap matters in practice. A proposal that only shows a wished-for YAML snippet, with no case that motivates it, will be asked for one.
 2. If the proposal has rough consensus after discussion, open a pull request that changes `SPEC.md`, the relevant schema under `schema/`, and at least one example under `examples/` that exercises the new behavior. A schema change with no example is incomplete.
 3. Run `npm run validate` and paste its output in the pull request. Add a fixture under `conformance/valid/` or `conformance/invalid/` for the new behavior.
-4. If the change affects how CSFS maps to OFS concepts, update `docs/ofs-mapping.md` in the same pull request.
+4. If the change adds or renames a concept or field, update `docs/naming.md` in the same pull request.
 
 ## What requires an RFC issue first, versus a direct pull request
 

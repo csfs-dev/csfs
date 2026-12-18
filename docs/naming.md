@@ -1,0 +1,26 @@
+# Naming rationale
+
+CSFS chooses its terms by three rules. A name should be a term software teams already use for the same idea. It should not collide with an established meaning elsewhere in a typical toolchain. And it should not carry any one vendor's product vocabulary, because CSFS is meant to run on any conformant runtime.
+
+This file records why each core term was chosen. Update it in the same pull request whenever a concept or field is added or renamed (see [`CONTRIBUTING.md`](../CONTRIBUTING.md)).
+
+| CSFS name | What it is | Why this name |
+| --- | --- | --- |
+| `software-factory.yaml` | The root file of a factory tree (`SPEC.md` §2). | Names the file after the spec, so the filename alone says what it is. "Factory" on its own already means something else in many codebases, such as test-data and model factories (for example a Laravel project's `database/factories/`). |
+| `csfsVersion` | The spec version a factory tree targets (§2.3, §11). | Says which spec the version belongs to, so a validator can tell a CSFS file from any other YAML that carries a schema version without guessing. |
+| `agent` (`agents/<name>/agent.md`, `agentDefaults`) | A configured AI actor: a model or harness, a prompt, and permissions (§3). | "Agent" is the common term for this, as in `AGENTS.md`. "Worker" was avoided because it already names queue consumers and background processes in most application frameworks. |
+| `role` | An agent's function in the factory (§3). | The field sits on an agent, so a prefix would repeat what the context already says. |
+| `lead` | The one agent that receives incoming work and drives the pipeline (§3). Also a reserved stage name and the `staffing.lead` key. | "Lead" is the usual software term for whoever takes incoming work and coordinates others, as in "tech lead". It is neutral and avoids leaning on a factory-floor metaphor. |
+| `pipeline` | The stage graph work moves through, from `start` to `end` (§4). | CI/CD users already call a graph of stages that work flows through at run time a pipeline. |
+| `environment` (`environments/<name>.yaml`) | The sandbox an agent, trigger, or evaluator runs in: OS, CPU architecture, compute size, image, and setup commands (§2.4). | The file describes where work runs, not the process that runs it. Words like "runner" already mean the executing machine in common CI systems. |
+| `platform.linux.image` | The boot image of a Linux environment (§2.4). | A plain `image` does not imply a specific container runtime. |
+| `evaluator` (`evaluators/<slug>/evaluator.md`, `evaluatorDefaults`) | An LLM-as-judge grader with a rubric, for a run, stage, or task (§2.2, §3.1). | "Evaluator" and "evals" are the established terms for this kind of grading. |
+| `trial` (`trials/<suite>/`) | A commit-pinned replay of past work, used to compare agent or model configurations before adopting one (§8.2). | These suites are internal comparisons, not public leaderboards, which "benchmark" tends to suggest. A separate word also keeps trials apart from holdout `scenarios` (§8.1), whose acceptance criteria are withheld from the agent being evaluated. |
+| `cases` (inside a trial or scenario suite) | The individual replays or acceptance tests in a suite (§8). | `scopeMode: task` already uses "task" for the whole logical task tree, so "case" keeps one meaning per word inside a suite. |
+| `trigger` (`triggers/<name>/trigger.md`) | What starts a run (an event or a schedule) and which agent or stage handles it (§6). | Names exactly that. The event list inside the file is `on`, as in CI workflow files, so "trigger" names only the resource. |
+| `source` (in `on`) | Where an event comes from (§4.2, §4.5, §6). | The same `{ source, event, filter }` shape is used by triggers, by external-event edges, and by `closesOn`, where the origin can be a code host, a chat tool, or a scheduler. "Source" covers all of them; "provider" would read as a cloud or model provider. |
+| `codeHost`, `codeHosts` | A service that hosts repositories, such as GitHub, GitLab, or Bitbucket. | "Code host" is the most widely understood term for these services. |
+| `cloudIdentities` | Identity-federation settings for cloud access, such as an AWS role ARN or a GCP service account and workload identity pool. | The block holds only identity settings, not cloud configuration in general, so the name says what it carries. |
+| `policyHooks`, `policyHookSource` | External policy sources a runtime consults before letting an agent take an action (§3.3). | CSFS also has check gates (§5.2), which run external logic too. The prefix separates the two: a policy hook decides whether an agent may take one action, and a check gate decides whether a stage may hand off. It also avoids confusion with git hooks and with `webhooks/`. |
+| `import: { source, version }` | A reference to a shared agent or pipeline (§3.4, §4.4). | "Import" reads as pulling in a shared component, not class-style inheritance. The `source` MUST be resolvable using only infrastructure the customer controls (§9), so the field carries no vendor namespace. |
+| `approvals` and `checks` | The two gate kinds: a human decision (§5.1) and a command's exit status (§5.2). | They behave differently and record different evidence, so each kind gets its own name and its own field rather than sharing one "gates" list. |

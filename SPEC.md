@@ -29,9 +29,7 @@ CSFS is vendor-neutral. A conformant factory tree MUST run on any runtime that i
 
 ### 1.2 Relationship to prior art
 
-CSFS's directory layout, inheritance model, and benchmark-pinning approach are substantially derived from the Open Factory Spec (OFS), published by Warp under the MIT License. See [NOTICE](./NOTICE) for the required attribution. CSFS renames OFS's concepts, restructures several of them, and adds gates, scenarios, evidence, and portability guarantees that OFS does not define. CSFS is not and does not claim to be backward-compatible with OFS; a full field-by-field correspondence is in [`docs/ofs-mapping.md`](./docs/ofs-mapping.md).
-
-CSFS also reuses the open [Agent Skills](https://github.com/agentskills/agentskills) `SKILL.md` convention for packaging reusable procedures, unchanged.
+CSFS reuses the open [Agent Skills](https://github.com/agentskills/agentskills) `SKILL.md` convention for packaging reusable procedures, unchanged. The reasoning behind CSFS's terminology is recorded in [`docs/naming.md`](./docs/naming.md).
 
 ---
 
@@ -180,7 +178,7 @@ A stage MAY declare `approvals` (§5.1) and `checks` (§5.2), each an ordered ma
 - At `pipeline.import`, the imported pipeline supplies the entire root graph; `agent`, `start`, and `stages` MUST NOT also be set at that root.
 - An imported-scope stage sets `import` and its own `to`; the import supplies the scope's agent, entry transitions, and child stages. `agent`, `prompt`, `start`, and `stages` MUST NOT be set on that wrapper stage.
 - The expanded graph MUST satisfy every rule in §4.1–4.2. A name collision between an import's stages and the importing pipeline's own stages is an error. Cyclic import chains MUST be rejected.
-- Four fields customize an import without redefining its transitions or prompts: `params.<stage>.<parameter>` fills a parameter an imported leaf prompt declares; `staffing.<stage>` (and `staffing.lead` for the imported scope's own root agent) reassigns which agent runs an imported stage; `agents.<imported-agent-name>` swaps a shared agent used throughout the import for a local one that extends that same component; and `gateOverrides.<stage>.<gate>` patches one gate's fields, or removes it with `null`. See `docs/ofs-mapping.md` for the OFS field each one corresponds to.
+- Four fields customize an import without redefining its transitions or prompts: `params.<stage>.<parameter>` fills a parameter an imported leaf prompt declares; `staffing.<stage>` (and `staffing.lead` for the imported scope's own root agent) reassigns which agent runs an imported stage; `agents.<imported-agent-name>` swaps a shared agent used throughout the import for a local one that extends that same component; and `gateOverrides.<stage>.<gate>` patches one gate's fields, or removes it with `null`.
 
 ### 4.5 Closing a run from outside
 
@@ -296,7 +294,7 @@ A holdout scenario is an acceptance test whose pass/fail criteria are withheld f
 
 **Paths:** `trials/<suite-slug>/suite.yaml`, `trials/<suite-slug>/cases/<case-slug>.yaml`.
 
-A trial replays past work to compare agent or model configurations before adopting a change to the factory, mirroring OFS's benchmarks:
+A trial replays past work to compare agent or model configurations before adopting a change to the factory:
 
 - A suite manifest targets exactly one of `agent`, `stage` (requires a pipeline), or `scopeMode: task` (the whole logical task tree), and MAY declare `configurations`: named sets of per-agent `model`/`harness` overrides compared across the same case set.
 - A case file declares `title`, `prompt`, `successCriteria`, and `startingRepoRefs` pinned to exact 40-character commit SHAs, so a trial is reproducible as the codebase moves on.
@@ -309,7 +307,7 @@ A trial replays past work to compare agent or model configurations before adopti
 CSFS exists because a spec that only resolves inside one vendor's infrastructure is not actually portable, whatever its license says. This section is binding, not aspirational.
 
 - Any reference this spec defines — an imported agent or pipeline (§3.4, §4.4), an environment image, an `mcpServers` URL, a secret name — MUST be resolvable using only infrastructure the customer controls: a Git remote the customer can reach, a container registry the customer can pull from, a secret store the customer already operates. A runtime MAY offer a hosted registry of importable components as a convenience, but MUST NOT make resolving a reference *require* reaching that runtime vendor's own service, and MUST document a self-hosted or customer-hosted resolution path for every reference kind it supports.
-- A `source` on an `import` is a URI-like string a runtime resolves; this spec does not reserve any vendor's namespace within it (contrast OFS's `warp/<name>@<selector>`, which only resolves inside Warp's own hosting). A conformant runtime's documentation MUST say which `source` schemes it accepts and how each is resolved.
+- A `source` on an `import` is a URI-like string a runtime resolves; this spec does not reserve any vendor's namespace within it. A conformant runtime's documentation MUST say which `source` schemes it accepts and how each is resolved.
 - Extension keys (`^x-`, §2.3) MUST be accepted by every conformant runtime, even one that does not understand a given key's content. A runtime MUST NOT set `additionalProperties: false` in a way that rejects an otherwise-unknown `x-` key; doing so is non-conformant regardless of what the runtime's own private dialect requires internally.
 - A runtime MUST report an error if it cannot resolve a reference; it MUST NOT silently omit the referenced component from the expanded factory.
 
@@ -358,9 +356,9 @@ This repository's `conformance/validate.mjs` performs validator-conformance chec
 
 ## 14. Roadmap (not in v0.1)
 
-The following were raised against OFS by external contributors and are judged out of scope for a v0.1 draft, either because they need more design work than a first release should carry, or because CSFS's existing primitives already cover the load-bearing part of the need:
+The following are judged out of scope for a v0.1 draft, either because they need more design work than a first release should carry, or because CSFS's existing primitives already cover the load-bearing part of the need:
 
-- **A full access-control resource model** (separate `credentials`, `tools`, `capabilities`, and work-queue `lanes` resources, as proposed against OFS to decouple an agent's permissions from its role and to prioritize queued work). CSFS v0.1 keeps permissions on the agent itself (`secrets`, `mcpServers`, `policyHooks`, `networkPolicy`) and does not define a queueing or lane model. A future version may split these out if v0.1's agent-scoped model proves too coarse in practice.
+- **A full access-control resource model** (separate `credentials`, `tools`, `capabilities`, and work-queue `lanes` resources, to decouple an agent's permissions from its role and to prioritize queued work). CSFS v0.1 keeps permissions on the agent itself (`secrets`, `mcpServers`, `policyHooks`, `networkPolicy`) and does not define a queueing or lane model. A future version may split these out if v0.1's agent-scoped model proves too coarse in practice.
 - **Versioned, scoped skill registry references** beyond the generic `import` mechanism in §3.4/§4.4. v0.1's `import` already lets a skill-like component be referenced and pinned; a dedicated skill-registry convention with its own selector syntax is deferred until there is a candidate registry to design against.
 - **Deep configuration-staleness tracking.** §8.2's `validatedBy` records the last trial that validated a configuration; a fuller model (automatically invalidating that record when any contributing input changes, and letting a runtime choose to warn, gate, or block on staleness) is deferred pending implementation experience.
 - **Self-improvement loops** that let evaluator or trial output automatically propose changes to agent prompts or pipeline structure are out of scope for v0.1, which treats the factory tree as something a human edits.

@@ -6,11 +6,11 @@ CSFS does not name or depend on any single runtime. [ONRISE Factory](https://git
 
 ## Why another spec?
 
-Warp's [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) (OFS) covers a similar directory-based factory format, and is a real influence on this one: see [`NOTICE`](./NOTICE) and [`docs/ofs-mapping.md`](./docs/ofs-mapping.md) for exactly what CSFS derives from it and what it renames, restructures, or adds. CSFS exists because:
+A factory format is only useful if a factory tree written for one runtime runs on another. CSFS exists because:
 
-- OFS's reference runtime (Warp Factories) accepts a private `v1alpha1` dialect that the public OFS schema does not validate, and OFS's shared-component references (`warp/<name>@<selector>`) resolve only inside Warp's own hosting. CSFS makes customer-resolvable references and `x-` extension acceptance a conformance requirement (`SPEC.md` §9), not a courtesy.
-- OFS has no concept of a deterministic check gate, a holdout acceptance scenario, or a signed evidence record. CSFS adds all three as first-class (`SPEC.md` §5, §7, §8).
-- OFS's human gates don't record who approved what. CSFS's approval gates do, and the evidence record carries that record forward.
+- Every reference a factory tree makes (imported agents and pipelines, images, MCP server URLs, secrets) has to resolve on infrastructure the customer controls, and every runtime has to accept the same files, including `x-` extension keys. CSFS makes both a conformance requirement (`SPEC.md` §9), not a courtesy.
+- Deterministic check gates, holdout acceptance scenarios, and signed evidence records are first-class concepts (`SPEC.md` §5, §7, §8), not runtime-specific add-ons.
+- Human approval gates record who approved what, and the evidence record carries that record forward.
 
 ## Status
 
@@ -23,9 +23,9 @@ SPEC.md                      # the normative specification
 schema/csfs-0.1.schema.json  # JSON Schema (2020-12) for software-factory.yaml and every resource file kind
 schema/evidence-0.1.schema.json  # JSON Schema for an evidence record
 examples/                    # valid, complete factory trees
-docs/ofs-mapping.md          # OFS → CSFS field-by-field mapping
+docs/naming.md               # why each CSFS term was chosen
 conformance/                 # valid/invalid fixtures and the validator script
-NOTICE                       # OFS (MIT) attribution
+NOTICE                       # third-party license notices
 LICENSE                      # Apache-2.0, for schema/, conformance/, examples/
 LICENSE-docs                 # CC-BY-4.0, for SPEC.md and other prose
 CONTRIBUTING.md              # the RFC process for proposing a change
