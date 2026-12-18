@@ -2,7 +2,7 @@
 
 **Status: draft (v0.1).** CSFS is an open, vendor-neutral specification for defining an AI software factory: a system of agents that build software through named stages, under human approval gates and deterministic check gates, measured against held-out acceptance scenarios, with every change backed by a signed evidence record.
 
-CSFS does not name or depend on any single runtime. [ONRISE Factory](https://github.com/onrise-factory) is the first implementation, but nothing in the normative text favors it, and a conformant factory tree must run on any runtime that implements this spec.
+CSFS does not name or depend on any single runtime. Nothing in the normative text favors a particular implementation, and a conformant factory tree must run on any runtime that implements this spec.
 
 ## Why another spec?
 
