@@ -1,0 +1,4 @@
+kind: diff
+prompt: Review the diff for correctness and scope.
+outputs: "'approved' or 'revise' with feedback."
+requiredApprovers: 2

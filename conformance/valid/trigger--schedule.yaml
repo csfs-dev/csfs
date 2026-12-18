@@ -1,0 +1,6 @@
+displayName: Nightly dependency scan
+on:
+  - source: schedule
+    event: cron_fired
+    schedule:
+      cron: "@daily"

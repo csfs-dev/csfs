@@ -1,0 +1,5 @@
+description: macOS sandbox for Swift builds.
+platform:
+  os: macos
+  mac:
+    version: "15.1"

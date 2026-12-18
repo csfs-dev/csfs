@@ -1,0 +1,67 @@
+csfsVersion: "0.1"
+name: incident-dual-review
+description: >-
+  Fan-out to two independent reviewers and join once both have answered,
+  demonstrating parallel stages and a join edge.
+
+repositories:
+  - owner: acme-eng
+    name: platform-services
+
+agentDefaults:
+  model: claude-sonnet-4-6
+
+pipeline:
+  agent: lead
+  start:
+    to: incident
+
+  stages:
+    incident:
+      agent: lead
+      outputs: Incident summary and affected services.
+      prompt: Summarize the incident and identify the services and secrets it may have touched.
+      to:
+        - stages: [advise_security, advise_backend]
+
+    advise_security:
+      agent: security-reviewer
+      outputs: Security assessment and any required rotations.
+      prompt: Assess the security impact and required follow-up.
+      to:
+        - stage: decide
+          join: [advise_security, advise_backend]
+
+    advise_backend:
+      agent: backend-reviewer
+      outputs: Service-owner assessment and rollback risk.
+      prompt: Assess the service-owning team's impact and rollback risk.
+      to:
+        - stage: decide
+          join: [advise_security, advise_backend]
+
+    decide:
+      agent: lead
+      inputs: Security and backend assessments.
+      outputs: Combined decision.
+      prompt: Combine both assessments into a single incident decision.
+      approvals:
+        incident_signoff:
+          kind: custom
+          prompt: Review both assessments and confirm whether the incident is resolved.
+          outputs: "'approved' to close, or 'revise' with follow-up actions."
+      to:
+        - stage: decide
+          when: The gate returned 'revise' with follow-up actions.
+        - stage: merge
+          when: The gate returned 'approved'.
+
+    merge:
+      agent: merge-bot
+      outputs: Merge result for the follow-up pull request, if any.
+      prompt: Run the merge checklist for the follow-up pull request, if any.
+      checks:
+        tests:
+          command: make ci
+          onFailure: block
+      to: end

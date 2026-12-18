@@ -1,0 +1,6 @@
+platform:
+  os: macos
+  mac:
+    version: "15.1"
+  linux:
+    image: node:22-bookworm

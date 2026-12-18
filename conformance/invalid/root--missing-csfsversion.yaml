@@ -1,0 +1,6 @@
+name: fixture-missing-version
+repositories:
+  - owner: acme
+    name: widget
+agentDefaults:
+  model: claude-sonnet-4-6

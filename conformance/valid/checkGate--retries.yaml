@@ -1,0 +1,6 @@
+command: ["npm", "test"]
+timeoutSeconds: 300
+retries:
+  max: 2
+  backoffSeconds: 15
+onFailure: block

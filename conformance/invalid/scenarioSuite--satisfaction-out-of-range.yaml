@@ -1,0 +1,3 @@
+name: Bad threshold
+minSatisfaction: 1.5
+cases: [case-a]

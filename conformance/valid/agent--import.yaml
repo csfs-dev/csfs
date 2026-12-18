@@ -1,0 +1,6 @@
+import:
+  source: "git+https://git.internal.example.com/csfs-components/core-agents.git"
+  version: "^1"
+params:
+  additionalInstructions:
+    text: Follow the repository's contribution guide.

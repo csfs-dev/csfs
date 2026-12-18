@@ -1,0 +1,4 @@
+platform:
+  os: windows
+  mac:
+    version: "15.1"

@@ -1,0 +1,9 @@
+title: Cart totals round per line item, not on the aggregate
+setup: >-
+  A cart with three line items whose unit prices each round down at the
+  third decimal when converted from the store's base currency.
+acceptance: >-
+  The displayed total must equal the sum of the per-line rounded amounts,
+  not the rounded sum of the unrounded amounts; the two differ by one cent
+  in the fixture.
+command: php artisan test --filter=CartRoundingAcceptanceTest

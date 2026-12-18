@@ -1,0 +1,12 @@
+description: Linux sandbox with PHP 8.3 and Node 22 for the storefront repositories.
+instanceShape:
+  vcpus: 4
+  memoryGb: 8
+platform:
+  os: linux
+  arch: x86_64
+  linux:
+    image: acme-eng/php-node-ci:8.3-22
+setupCommands:
+  - composer install --no-interaction
+  - npm ci --workspace=storefront-web

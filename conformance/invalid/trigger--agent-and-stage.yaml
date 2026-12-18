@@ -1,0 +1,5 @@
+agent: lead
+stage: implement
+on:
+  - source: code-host
+    event: pull_request_opened

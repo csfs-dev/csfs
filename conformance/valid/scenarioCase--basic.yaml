@@ -1,0 +1,3 @@
+title: Discount codes do not stack unless allowed
+acceptance: Only the stackable code plus the single highest non-stackable code applies.
+command: php artisan test --filter=DiscountStackingAcceptanceTest

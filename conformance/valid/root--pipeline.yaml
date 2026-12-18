@@ -1,0 +1,56 @@
+csfsVersion: "0.1"
+name: fixture-pipeline
+repositories:
+  - owner: acme
+    name: widget
+agentDefaults:
+  model: claude-sonnet-4-6
+pipeline:
+  agent: lead
+  start:
+    to: triage
+  closesOn:
+    - on: { source: issue-tracker, event: issue_closed }
+      from: [triage]
+      when: The issue was closed as not planned.
+  stages:
+    triage:
+      agent: lead
+      outputs: Scope assessment.
+      prompt: Triage the request.
+      to:
+        - stages: [build, docs]
+    build:
+      agent: lead
+      outputs: Build result.
+      prompt: Build the change.
+      checks:
+        tests:
+          command: make test
+          retries: { max: 1, backoffSeconds: 10 }
+      to:
+        - stage: ship
+          join: [build, docs]
+    docs:
+      agent: lead
+      outputs: Docs result.
+      prompt: Update the docs.
+      to:
+        - stage: ship
+          join: [build, docs]
+    ship:
+      agent: lead
+      outputs: Shipped.
+      prompt: Prepare the release notes.
+      approvals:
+        release_signoff:
+          kind: diff
+          prompt: Confirm the release is approved.
+          outputs: "'approved' or 'revise'"
+      to:
+        - stage: review_wait
+          on: { source: code-host, event: pull_request_merged }
+    review_wait:
+      agent: lead
+      prompt: Wait for merge confirmation.
+      to: end

@@ -1,0 +1,4 @@
+platform:
+  os: windows
+  linux:
+    image: node:22-bookworm

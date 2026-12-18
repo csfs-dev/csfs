@@ -1,0 +1,5 @@
+import:
+  source: git+https://example.com/shared-stages.git
+  version: "1.0.0"
+agent: lead
+to: end
