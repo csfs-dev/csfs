@@ -28,7 +28,7 @@ CSFS renames OFS's vocabulary for three reasons. First, an open spec should not 
 | `codeForge`, `codeForges` | `codeHost`, `codeHosts` | "Code host" is the more widely understood term for GitHub, GitLab, Bitbucket, and similar services. |
 | `cloudProviders` | `cloudIdentities` | The block holds only identity-federation settings (an AWS role ARN, a GCP service account and workload identity pool), not provider configuration in general. The name says what it carries. |
 | `hooks`, `hookSource` | `policyHooks`, `policyHookSource` | CSFS adds check gates (§5.2), which also run external logic. The prefix separates the two: a policy hook decides whether an agent may take one action, and a check gate decides whether a stage may hand off. It also avoids confusion with git hooks and with `webhooks/`, which is its own resource in both specs. |
-| `extends: warp/...@<selector>` | `import: { source, version }` | More than a rename. The OFS form resolves only inside one vendor's hosting, while `import` names a source that a runtime MUST document how a customer can resolve (§9). "Import" also reads as pulling in a shared component, not class-style inheritance. |
+| `extends: warp/...@<selector>` | `import: { source, version }` | More than a rename. The OFS form resolves only inside one vendor's hosting, while `import` names a source that MUST be resolvable using only infrastructure the customer controls (§9). "Import" also reads as pulling in a shared component, not class-style inheritance. |
 | `gates` | `approvals` + `checks` | More than a rename. OFS gates are human-only. CSFS adds deterministic gates decided by a command's exit status, so the two kinds get separate names and separate fields (§5.1, §5.2). |
 
 ## Cross-cutting sub-fields
