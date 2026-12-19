@@ -94,7 +94,7 @@ function runGate(args) {
     }
 
     const caseObj = cases.get(entry.seq);
-    if (!caseObj) {
+    if (!caseObj || entry.skipped) {
       continue;
     }
 

@@ -114,3 +114,114 @@ test('gate separates blocking from non-blocking failures on a small fixture repo
     rmSync(reportDir, { recursive: true, force: true });
   }
 });
+
+test('gate exits 2 on a malformed report line', () => {
+  const schemaDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-schema-'));
+  const reportDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-report-'));
+  try {
+    writeFileSync(join(schemaDir, 'used.json'), JSON.stringify({ type: 'string' }));
+    const badLine = 'not valid json';
+    const reportPath = join(reportDir, 'report.jsonl');
+    writeFileSync(reportPath, `${badLine}\n`);
+
+    let stderr = '';
+    let status = 0;
+    try {
+      execFileSync('node', [GATE_SCRIPT, 'gate', '--schema-dir', schemaDir, reportPath], {
+        encoding: 'utf8',
+      });
+    } catch (err) {
+      stderr = err.stderr;
+      status = err.status;
+    }
+
+    assert.equal(status, 2);
+    assert.match(stderr, new RegExp(badLine.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  } finally {
+    rmSync(schemaDir, { recursive: true, force: true });
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});
+
+test('gate treats an errored case touching a blocking keyword as blocking', () => {
+  const schemaDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-schema-'));
+  const reportDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-report-'));
+  try {
+    writeFileSync(
+      join(schemaDir, 'used.json'),
+      JSON.stringify({ patternProperties: { '^z': true } }),
+    );
+
+    const reportLines = [
+      {
+        seq: 1,
+        case: {
+          description: 'errored case',
+          schema: { patternProperties: { '^z': { type: 'string' } } },
+          tests: [{ description: 'errored test', instance: { z1: 'x' } }],
+        },
+      },
+      { seq: 1, implementation: 'go-jsonschema', errored: true },
+    ];
+    const reportPath = join(reportDir, 'report.jsonl');
+    writeFileSync(reportPath, reportLines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+
+    let stdout = '';
+    let status = 0;
+    try {
+      stdout = execFileSync(
+        'node',
+        [GATE_SCRIPT, 'gate', '--schema-dir', schemaDir, reportPath],
+        { encoding: 'utf8' },
+      );
+    } catch (err) {
+      stdout = err.stdout;
+      status = err.status;
+    }
+
+    assert.equal(status, 1);
+    assert.match(stdout, /^BLOCKING: 1: errored case :: patternProperties$/m);
+    assert.match(stdout, /^SUMMARY: 1 tests, 1 failures \(1 blocking, 0 non-blocking\)$/m);
+  } finally {
+    rmSync(schemaDir, { recursive: true, force: true });
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});
+
+test('gate ignores a skipped case', () => {
+  const schemaDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-schema-'));
+  const reportDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-report-'));
+  try {
+    writeFileSync(
+      join(schemaDir, 'used.json'),
+      JSON.stringify({ patternProperties: { '^z': true } }),
+    );
+
+    const reportLines = [
+      {
+        seq: 1,
+        case: {
+          description: 'skipped case',
+          schema: { patternProperties: { '^z': { type: 'string' } } },
+          tests: [{ description: 'skipped test', instance: { z1: 'x' } }],
+        },
+      },
+      { seq: 1, implementation: 'go-jsonschema', skipped: true },
+    ];
+    const reportPath = join(reportDir, 'report.jsonl');
+    writeFileSync(reportPath, reportLines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+
+    const stdout = execFileSync(
+      'node',
+      [GATE_SCRIPT, 'gate', '--schema-dir', schemaDir, reportPath],
+      { encoding: 'utf8' },
+    );
+
+    assert.doesNotMatch(stdout, /BLOCKING/);
+    assert.doesNotMatch(stdout, /NON-BLOCKING/);
+    assert.match(stdout, /^SUMMARY: 0 tests, 0 failures \(0 blocking, 0 non-blocking\)$/m);
+  } finally {
+    rmSync(schemaDir, { recursive: true, force: true });
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});
