@@ -91,7 +91,10 @@ func validateContent(file, ref string, data []byte, cfg *config) (Errors, error)
 		if err != nil {
 			return nil, err
 		}
-		return append(errs, checkBodyNonEmpty(file, body)...), nil
+		if ref == "evaluator" {
+			errs = append(errs, checkBodyNonEmpty(file, body)...)
+		}
+		return errs, nil
 
 	default:
 		value, lines, yamlErrs := loadYAML(file, data)

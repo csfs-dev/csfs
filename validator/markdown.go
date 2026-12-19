@@ -20,12 +20,14 @@ func splitFrontMatter(data []byte) (frontMatter, body []byte, ok bool) {
 	return m[1], m[2], true
 }
 
-// checkBodyNonEmpty reports SPEC.md section 2.1's rule that a Markdown
-// resource's body (the text after the front-matter fence) must not be
-// empty after trimming whitespace.
+// checkBodyNonEmpty reports SPEC.md section 2.2's rule that an evaluator's
+// body (the grading rubric, the text after the front-matter fence) must
+// not be empty after trimming whitespace. validate.mjs applies this only
+// to evaluator Markdown (validate.mjs:151); callers must only invoke this
+// for ref == "evaluator".
 func checkBodyNonEmpty(file string, body []byte) Errors {
 	if strings.TrimSpace(string(body)) != "" {
 		return nil
 	}
-	return Errors{{File: file, Keyword: "bodyNonEmpty", Message: "document body must not be empty"}}
+	return Errors{{File: file, Keyword: "bodyNonEmpty", Message: "evaluator body must not be empty"}}
 }

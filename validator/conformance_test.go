@@ -1,6 +1,7 @@
 package validator
 
 import (
+	"crypto/ed25519"
 	"encoding/json"
 	"io/fs"
 	"os"
@@ -11,18 +12,20 @@ import (
 )
 
 // fixtureFile is one file discovered under examples/, conformance/valid/
-// or conformance/invalid/ that selectSchemaRef recognizes as a CSFS file.
+// or conformance/invalid/, whether or not selectSchemaRef recognizes it as
+// a CSFS file (A1 requires a subtest per discovered file, not only the
+// recognized ones).
 type fixtureFile struct {
 	label string // e.g. "examples/minimal/software-factory.yaml", for the subtest name
 	path  string // e.g. "../examples/minimal/software-factory.yaml", to pass to ValidateFile
 }
 
-// discoverFixtures walks root and returns every file selectSchemaRef
-// recognizes, sorted by label, so TestConformance's subtests are
-// discovered at test time rather than hardcoded (A1): a file
-// conformance/validate.mjs does not validate (e.g. stages/*.md) is
-// excluded the same way ValidateTree would skip it.
-func discoverFixtures(t *testing.T, root, labelPrefix string) []fixtureFile {
+// discoverFiles walks root and returns every file it contains, sorted by
+// label, so TestConformance's subtests are discovered at test time rather
+// than hardcoded (A1). skip excludes files by basename (used to drop
+// conformance/invalid/expectations.json, which is metadata, not a
+// fixture).
+func discoverFiles(t *testing.T, root, labelPrefix string, skip map[string]bool) []fixtureFile {
 	t.Helper()
 	var out []fixtureFile
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -32,12 +35,12 @@ func discoverFixtures(t *testing.T, root, labelPrefix string) []fixtureFile {
 		if d.IsDir() {
 			return nil
 		}
+		if skip[d.Name()] {
+			return nil
+		}
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
-		}
-		if _, ok := selectSchemaRef(rel); !ok {
-			return nil
 		}
 		out = append(out, fixtureFile{
 			label: labelPrefix + "/" + filepath.ToSlash(rel),
@@ -50,6 +53,33 @@ func discoverFixtures(t *testing.T, root, labelPrefix string) []fixtureFile {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].label < out[j].label })
 	return out
+}
+
+// assertNotSchemaValidated checks the parity validate.mjs's resourceGlobs
+// omission implies for a file selectSchemaRef does not recognize (e.g.
+// examples/*/stages/*.md): ValidateFile must reject it as not a CSFS
+// file, and a ValidateTree walk covering it must report no error for it,
+// since validate.mjs never inspects it either and so never flags it.
+func assertNotSchemaValidated(t *testing.T, f fixtureFile, keys map[string]ed25519.PublicKey) {
+	t.Helper()
+	if _, err := ValidateFile(f.path, WithPublicKeys(keys)); err == nil {
+		t.Fatalf("ValidateFile(%s): want an error for a path selectSchemaRef does not recognize, got none", f.path)
+	}
+
+	dir := filepath.Dir(f.path)
+	treeErrs, err := ValidateTree(dir, WithPublicKeys(keys))
+	if err != nil {
+		t.Fatalf("ValidateTree(%s): %v", dir, err)
+	}
+	rel, err := filepath.Rel(dir, f.path)
+	if err != nil {
+		t.Fatalf("filepath.Rel(%s, %s): %v", dir, f.path, err)
+	}
+	for _, e := range treeErrs {
+		if e.File == rel {
+			t.Fatalf("ValidateTree(%s) reported an error for %s, but validate.mjs never inspects it: %+v", dir, f.label, e)
+		}
+	}
 }
 
 // expectation is one conformance/invalid/expectations.json entry: the ajv
@@ -121,13 +151,17 @@ func TestConformance(t *testing.T) {
 	}
 
 	t.Run("valid", func(t *testing.T) {
-		fixtures := discoverFixtures(t, filepath.Join("..", "examples"), "examples")
-		fixtures = append(fixtures, discoverFixtures(t, filepath.Join("..", "conformance", "valid"), "conformance/valid")...)
+		fixtures := discoverFiles(t, filepath.Join("..", "examples"), "examples", nil)
+		fixtures = append(fixtures, discoverFiles(t, filepath.Join("..", "conformance", "valid"), "conformance/valid", nil)...)
 		sort.Slice(fixtures, func(i, j int) bool { return fixtures[i].label < fixtures[j].label })
 
 		for _, f := range fixtures {
 			f := f
 			t.Run(f.label, func(t *testing.T) {
+				if _, ok := selectSchemaRef(f.path); !ok {
+					assertNotSchemaValidated(t, f, keys)
+					return
+				}
 				errs, err := ValidateFile(f.path, WithPublicKeys(keys))
 				if err != nil {
 					t.Fatalf("ValidateFile(%s): %v", f.path, err)
@@ -141,7 +175,7 @@ func TestConformance(t *testing.T) {
 
 	t.Run("invalid", func(t *testing.T) {
 		expectations := loadExpectations(t)
-		fixtures := discoverFixtures(t, filepath.Join("..", "conformance", "invalid"), "conformance/invalid")
+		fixtures := discoverFiles(t, filepath.Join("..", "conformance", "invalid"), "conformance/invalid", map[string]bool{"expectations.json": true})
 
 		for _, f := range fixtures {
 			f := f
@@ -160,9 +194,10 @@ func TestConformance(t *testing.T) {
 				if exp.BodyNonEmpty != nil {
 					hasBodyErr := false
 					for _, e := range errs {
-						if e.Keyword == "bodyNonEmpty" {
-							hasBodyErr = true
+						if e.Keyword != "bodyNonEmpty" {
+							t.Fatalf("fixture frontmatter must be schema-valid for a bodyNonEmpty case, got a non-bodyNonEmpty error: %+v", e)
 						}
+						hasBodyErr = true
 					}
 					wantErr := !*exp.BodyNonEmpty
 					if hasBodyErr != wantErr {
