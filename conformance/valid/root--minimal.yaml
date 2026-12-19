@@ -1,4 +1,4 @@
-csfsVersion: "9.9"
+csfsVersion: "0.1"
 name: fixture-minimal
 repositories:
   - owner: acme
