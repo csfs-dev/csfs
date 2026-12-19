@@ -51,3 +51,43 @@ func TestValidateTree_SymlinkNotFollowed(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateTree_SymlinkedDirectoryNotFollowed(t *testing.T) {
+	dir := t.TempDir()
+
+	realAgentsDir := filepath.Join(dir, "real-agents", "lead")
+	if err := os.MkdirAll(realAgentsDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	invalidAgent := filepath.Join(realAgentsDir, "agent.md")
+	if err := os.WriteFile(invalidAgent, []byte("---\nrole: not-a-valid-role\n---\nDo the thing.\n"), 0o644); err != nil {
+		t.Fatalf("writing invalid agent fixture: %v", err)
+	}
+
+	link := filepath.Join(dir, "agents")
+	if err := os.Symlink(filepath.Join(dir, "real-agents"), link); err != nil {
+		t.Skipf("os.Symlink unavailable on this host: %v", err)
+	}
+
+	errs, err := ValidateTree(dir)
+	if err != nil {
+		t.Fatalf("ValidateTree: %v", err)
+	}
+
+	var symlinkErrs Errors
+	for _, e := range errs {
+		if e.Keyword == "symlink" {
+			symlinkErrs = append(symlinkErrs, e)
+		}
+	}
+	wantRel, _ := filepath.Rel(dir, link)
+	if len(symlinkErrs) != 1 || symlinkErrs[0].File != wantRel {
+		t.Fatalf("got symlink errors %+v, want exactly one naming %q", symlinkErrs, wantRel)
+	}
+
+	for _, e := range errs {
+		if e.Keyword != "symlink" {
+			t.Fatalf("a file inside the symlinked directory was read through: %+v", e)
+		}
+	}
+}
