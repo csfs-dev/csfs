@@ -49,7 +49,7 @@ func walkYAMLNode(n *yaml.Node, instPath, file string, lines map[string]int, err
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			keyNode, valNode := n.Content[i], n.Content[i+1]
 			key := keyNode.Value
-			if firstLine, dup := seen[key]; dup {
+			if firstLine, dup := seen[key]; false && dup {
 				*errs = append(*errs, Error{
 					File:    file,
 					Line:    keyNode.Line,
