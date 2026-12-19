@@ -33,10 +33,10 @@ function collectKeywordsFromDir(schemaDir) {
 }
 
 function runKeywords(args) {
-  const [schemaDir] = args;
-  if (!schemaDir) {
+  if (args.length !== 1) {
     usageError('usage: bowtie-gate.mjs keywords <schema-dir>');
   }
+  const [schemaDir] = args;
   const keywords = collectKeywordsFromDir(schemaDir);
   const sorted = [...keywords].sort();
   process.stdout.write(sorted.map((k) => `${k}\n`).join(''));
@@ -69,6 +69,23 @@ function readReportLines(reportPath) {
   return content.split('\n').filter((line) => line.trim().length > 0);
 }
 
+function isPlainObject(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseReportLine(line) {
+  let entry;
+  try {
+    entry = JSON.parse(line);
+  } catch (err) {
+    usageError(`invalid JSON in report line: ${line}`);
+  }
+  if (!isPlainObject(entry)) {
+    usageError(`report line is not a JSON object: ${line}`);
+  }
+  return entry;
+}
+
 function runGate(args) {
   const { schemaDir, reportPath } = parseGateArgs(args);
   const blockingSet = collectKeywordsFromDir(schemaDir);
@@ -81,24 +98,44 @@ function runGate(args) {
   let nonBlockingCount = 0;
 
   for (const line of lines) {
-    let entry;
-    try {
-      entry = JSON.parse(line);
-    } catch (err) {
-      usageError(`invalid JSON in report line: ${line}`);
+    const entry = parseReportLine(line);
+
+    if (!('seq' in entry)) {
+      // header/trailer metadata line (e.g. the run header or a `did_fail_fast` trailer)
+      continue;
     }
 
-    if (entry.case) {
-      cases.set(entry.seq, entry.case);
+    if ('case' in entry) {
+      const caseObj = entry.case;
+      if (!isPlainObject(caseObj) || !('schema' in caseObj) || !Array.isArray(caseObj.tests)) {
+        usageError(
+          `case line at seq ${entry.seq} missing required fields (case.schema, case.tests array): ${line}`,
+        );
+      }
+      cases.set(entry.seq, caseObj);
       continue;
+    }
+
+    if (typeof entry.implementation !== 'string') {
+      usageError(`result line at seq ${entry.seq} missing required field "implementation": ${line}`);
     }
 
     const caseObj = cases.get(entry.seq);
-    if (!caseObj || entry.skipped) {
+    if (!caseObj) {
+      usageError(`result line references unknown case seq ${entry.seq}: ${line}`);
+    }
+
+    if (entry.skipped) {
       continue;
     }
 
-    const tests = caseObj.tests ?? [];
+    if (!entry.errored && (!Array.isArray(entry.expected) || !Array.isArray(entry.results))) {
+      usageError(
+        `result line at seq ${entry.seq} missing required fields (expected array, results array): ${line}`,
+      );
+    }
+
+    const tests = caseObj.tests;
     const schemaKeywords = walkSchemaKeywords(caseObj.schema);
     const blockingIntersection = [...schemaKeywords].filter((k) => blockingSet.has(k)).sort();
     const isBlocking = blockingIntersection.length > 0;
