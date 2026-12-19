@@ -225,3 +225,58 @@ test('gate ignores a skipped case', () => {
     rmSync(reportDir, { recursive: true, force: true });
   }
 });
+
+test('gate ignores a per-test skipped entry inside a results array, but still counts a per-test errored entry as a blocking failure', () => {
+  const schemaDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-schema-'));
+  const reportDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-report-'));
+  try {
+    writeFileSync(
+      join(schemaDir, 'used.json'),
+      JSON.stringify({ patternProperties: { '^z': true } }),
+    );
+
+    const reportLines = [
+      {
+        seq: 1,
+        case: {
+          description: 'mixed errored and skipped case',
+          schema: { patternProperties: { '^z': { type: 'string' } } },
+          tests: [
+            { description: 'errored test', instance: { z1: 'x' } },
+            { description: 'skipped test', instance: { z2: 'y' } },
+          ],
+        },
+      },
+      {
+        seq: 1,
+        implementation: 'go-jsonschema',
+        expected: [true, true],
+        results: [{ errored: true }, { skipped: true }],
+      },
+    ];
+    const reportPath = join(reportDir, 'report.jsonl');
+    writeFileSync(reportPath, reportLines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+
+    let stdout = '';
+    let status = 0;
+    try {
+      stdout = execFileSync(
+        'node',
+        [GATE_SCRIPT, 'gate', '--schema-dir', schemaDir, reportPath],
+        { encoding: 'utf8' },
+      );
+    } catch (err) {
+      stdout = err.stdout;
+      status = err.status;
+    }
+
+    assert.equal(status, 1);
+    assert.equal((stdout.match(/^BLOCKING:/gm) ?? []).length, 1);
+    assert.doesNotMatch(stdout, /skipped test/);
+    assert.match(stdout, /^BLOCKING: 1: mixed errored and skipped case :: patternProperties$/m);
+    assert.match(stdout, /^SUMMARY: 1 tests, 1 failures \(1 blocking, 0 non-blocking\)$/m);
+  } finally {
+    rmSync(schemaDir, { recursive: true, force: true });
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});

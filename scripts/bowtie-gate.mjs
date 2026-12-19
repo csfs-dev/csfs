@@ -99,7 +99,6 @@ function runGate(args) {
     }
 
     const tests = caseObj.tests ?? [];
-    totalTests += tests.length;
     const schemaKeywords = walkSchemaKeywords(caseObj.schema);
     const blockingIntersection = [...schemaKeywords].filter((k) => blockingSet.has(k)).sort();
     const isBlocking = blockingIntersection.length > 0;
@@ -109,6 +108,10 @@ function runGate(args) {
 
     for (let i = 0; i < tests.length; i += 1) {
       const res = results[i];
+      if (res && res.skipped) {
+        continue;
+      }
+      totalTests += 1;
       if (res && typeof res.valid === 'boolean') {
         if (res.valid === expected[i]) {
           continue;
