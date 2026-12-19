@@ -46,6 +46,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	keysFlagSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "keys" {
+			keysFlagSet = true
+		}
+	})
+
 	if fs.NArg() != 1 {
 		fs.Usage()
 		return 2
@@ -53,7 +60,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 	path := fs.Arg(0)
 
 	var opts []validator.Option
-	if *keysDir != "" {
+	if keysFlagSet {
+		if *keysDir == "" {
+			fmt.Fprintln(stderr, "csfs-validate: --keys requires a non-empty directory path")
+			return 2
+		}
 		keys, err := validator.LoadPublicKeysDir(*keysDir)
 		if err != nil {
 			fmt.Fprintf(stderr, "csfs-validate: %v\n", err)
@@ -79,10 +90,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
+	var writeErr error
 	if *jsonOut {
-		writeJSON(stdout, errs)
+		writeErr = writeJSON(stdout, errs)
 	} else {
-		writeText(stdout, errs)
+		writeErr = writeText(stdout, errs)
+	}
+	if writeErr != nil {
+		fmt.Fprintf(stderr, "csfs-validate: writing output: %v\n", writeErr)
+		return 2
 	}
 
 	if len(errs) > 0 {
@@ -91,13 +107,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func writeText(w io.Writer, errs validator.Errors) {
+func writeText(w io.Writer, errs validator.Errors) error {
 	for _, e := range errs {
-		fmt.Fprintln(w, e.String())
+		if _, err := fmt.Fprintln(w, e.String()); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
-func writeJSON(w io.Writer, errs validator.Errors) {
+func writeJSON(w io.Writer, errs validator.Errors) error {
 	out := make([]jsonError, len(errs))
 	for i, e := range errs {
 		out[i] = jsonError{
@@ -111,5 +130,5 @@ func writeJSON(w io.Writer, errs validator.Errors) {
 	}
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	_ = enc.Encode(out)
+	return enc.Encode(out)
 }

@@ -64,15 +64,22 @@ A signed evidence record's DSSE signatures are checked against trusted Ed25519 p
 
 ### CLI
 
+Build the binary first:
+
 ```sh
-go run ./cmd/csfs-validate [--json] [--keys <dir>] <path>
+go build -o csfs-validate ./cmd/csfs-validate
+# or: go install github.com/csfs-dev/csfs/cmd/csfs-validate@latest
 ```
 
-`<path>` may be a single file or a directory tree. Exit status is `0` when valid, `1` when invalid, and `2` on a usage or I/O error (missing path, unknown flag, wrong argument count). Without `--json`, errors print one per line as `<file>: <instancePath>: <keyword>: <message>`; with `--json`, the same errors print as a JSON array (`[]` when valid). `--keys <dir>` loads trusted public keys for evidence signature verification, the same way `validator.LoadPublicKeysDir` does.
+```sh
+csfs-validate [--json] [--keys <dir>] <path>
+```
+
+`<path>` may be a single file or a directory tree. Exit status is `0` when valid, `1` when invalid, and `2` on a usage or I/O error (missing path, unknown flag, wrong argument count). Without `--json`, errors print one per line as `<file>: <instancePath>: <keyword>: <message>`; with `--json`, the same errors print as a JSON array (`[]` when valid). `--keys <dir>` loads trusted public keys for evidence signature verification, the same way `validator.LoadPublicKeysDir` does. Run the built binary directly to see these exit codes: `go run` turns any non-zero exit status into its own exit status `1` and prints an extra `exit status N` line, so it does not preserve `2` for a usage or I/O error.
 
 ```sh
-go run ./cmd/csfs-validate examples/minimal/software-factory.yaml
-go run ./cmd/csfs-validate --json --keys conformance/keys examples/evidence-record.json
+./csfs-validate examples/minimal/software-factory.yaml
+./csfs-validate --json --keys conformance/keys examples/evidence-record.json
 ```
 
 ## Contributing
