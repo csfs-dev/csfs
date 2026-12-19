@@ -42,6 +42,39 @@ This runs `conformance/validate.mjs`, which validates every file in `examples/` 
 
 The validator checks JSON Schema structure only. It does not check the cross-file and execution rules `SPEC.md` states in prose (stage-graph reachability, exactly-one-lead-agent, holdout non-disclosure, and so on) — those require a runtime, which this repository does not ship. See `SPEC.md` §12 (Conformance) for the two conformance levels this leaves open to implementers.
 
+## Go validator
+
+`github.com/csfs-dev/csfs/validator` is a pure-Go (no cgo) package that validates CSFS files against the schemas embedded from `schema/`, plus the extra rules `conformance/validate.mjs` applies (duplicate YAML keys, non-empty Markdown evaluator bodies, `csfsVersion`, DSSE evidence signatures, and symlinks not followed in a tree).
+
+```go
+import "github.com/csfs-dev/csfs/validator"
+
+errs, err := validator.ValidateFile("software-factory.yaml")
+// or, for a whole factory tree:
+errs, err = validator.ValidateTree("path/to/factory")
+if err != nil {
+    // a real I/O or usage error (missing/unreadable path, etc.)
+}
+for _, e := range errs {
+    fmt.Println(e) // "<file>: <instancePath>: <keyword>: <message>"
+}
+```
+
+A signed evidence record's DSSE signatures are checked against trusted Ed25519 public keys passed with `validator.WithPublicKeys`, loadable from a directory of `*.pub` PEM files (each with a `# keyid: <id>` header, as in `conformance/keys/`) via `validator.LoadPublicKeysDir`. Without a trusted key, a signed evidence file fails closed with a `signature-verification` error.
+
+### CLI
+
+```sh
+go run ./cmd/csfs-validate [--json] [--keys <dir>] <path>
+```
+
+`<path>` may be a single file or a directory tree. Exit status is `0` when valid, `1` when invalid, and `2` on a usage or I/O error (missing path, unknown flag, wrong argument count). Without `--json`, errors print one per line as `<file>: <instancePath>: <keyword>: <message>`; with `--json`, the same errors print as a JSON array (`[]` when valid). `--keys <dir>` loads trusted public keys for evidence signature verification, the same way `validator.LoadPublicKeysDir` does.
+
+```sh
+go run ./cmd/csfs-validate examples/minimal/software-factory.yaml
+go run ./cmd/csfs-validate --json --keys conformance/keys examples/evidence-record.json
+```
+
 ## Contributing
 
 CSFS changes through an open RFC process; see [`CONTRIBUTING.md`](./CONTRIBUTING.md).
