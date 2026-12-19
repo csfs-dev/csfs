@@ -68,7 +68,6 @@ Build the binary first:
 
 ```sh
 go build -o csfs-validate ./cmd/csfs-validate
-# or: go install github.com/csfs-dev/csfs/cmd/csfs-validate@latest
 ```
 
 ```sh
