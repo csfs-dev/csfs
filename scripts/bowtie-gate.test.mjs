@@ -49,3 +49,68 @@ test('keywords subcommand prints the sorted union of keywords from every schema 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('gate separates blocking from non-blocking failures on a small fixture report', () => {
+  const schemaDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-schema-'));
+  const reportDir = mkdtempSync(join(tmpdir(), 'bowtie-gate-report-'));
+  try {
+    writeFileSync(
+      join(schemaDir, 'used.json'),
+      JSON.stringify({ patternProperties: { '^x': true } }),
+    );
+
+    const reportLines = [
+      { bowtie_version: '0.0.0' },
+      {
+        seq: 1,
+        case: {
+          description: 'non-blocking case',
+          schema: { title: 'ignored', minLength: 3 },
+          tests: [{ description: 'rejects short string', instance: 'ab' }],
+        },
+      },
+      { seq: 1, implementation: 'go-jsonschema', expected: [true], results: [{ valid: false }] },
+      {
+        seq: 2,
+        case: {
+          description: 'blocking case',
+          schema: { patternProperties: { '^y': { const: 1 } } },
+          tests: [{ description: 'matches patterned key', instance: { y1: 1 } }],
+        },
+      },
+      { seq: 2, implementation: 'go-jsonschema', expected: [true], results: [{ valid: false }] },
+      {
+        seq: 3,
+        case: {
+          description: 'untouched case',
+          schema: { minimum: 0 },
+          tests: [{ description: 'accepts non-negative', instance: 5 }],
+        },
+      },
+      { seq: 3, implementation: 'go-jsonschema', expected: [true], results: [{ valid: true }] },
+    ];
+    const reportPath = join(reportDir, 'report.jsonl');
+    writeFileSync(reportPath, reportLines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+
+    let stdout = '';
+    let status = 0;
+    try {
+      stdout = execFileSync(
+        'node',
+        [GATE_SCRIPT, 'gate', '--schema-dir', schemaDir, reportPath],
+        { encoding: 'utf8' },
+      );
+    } catch (err) {
+      stdout = err.stdout;
+      status = err.status;
+    }
+
+    assert.equal(status, 1);
+    assert.match(stdout, /^NON-BLOCKING: 1: non-blocking case :: minLength$/m);
+    assert.match(stdout, /^BLOCKING: 2: blocking case :: patternProperties$/m);
+    assert.match(stdout, /^SUMMARY: 3 tests, 2 failures \(1 blocking, 1 non-blocking\)$/m);
+  } finally {
+    rmSync(schemaDir, { recursive: true, force: true });
+    rmSync(reportDir, { recursive: true, force: true });
+  }
+});
