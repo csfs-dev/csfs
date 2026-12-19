@@ -30,3 +30,61 @@ jobs:
       - run: CGO_ENABLED=0 go build ./...
       - run: go test ./...
       - run: go vet ./...
+
+  bowtie:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: csfs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: node --test csfs/scripts/*.test.mjs
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: csfs/go.mod
+      - id: lib
+        run: |
+          ver=$(go mod edit -json csfs/go.mod | jq -r '.Require[] | select(.Path=="github.com/santhosh-tekuri/jsonschema/v6") | .Version')
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+      - id: dialect
+        run: |
+          dialect=$(node -e "const s=require('./csfs/schema/csfs-0.1.schema.json').\$schema; console.log(s.match(/\/(\d{4}-\d{2})\//)[1])")
+          other=$(node -e "const s=require('./csfs/schema/evidence-0.1.schema.json').\$schema; console.log(s.match(/\/(\d{4}-\d{2})\//)[1])")
+          if [ "$dialect" != "$other" ]; then
+            echo "schema/*.json disagree on \$schema dialect: $dialect vs $other" >&2
+            exit 1
+          fi
+          echo "dialect=$dialect" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: bowtie-json-schema/go-jsonschema
+          ref: 6dfd0bc1ec03486919b02cc47087227581813422
+          path: go-jsonschema
+      - run: |
+          cd go-jsonschema
+          go mod edit -require=github.com/santhosh-tekuri/jsonschema/v6@${{ steps.lib.outputs.ver }}
+          go mod tidy
+      - run: docker build -t localhost/go-jsonschema:${{ steps.lib.outputs.ver }} go-jsonschema
+      - uses: bowtie-json-schema/bowtie@02b8f7fab108606f1e119f79dc8f4ba6cfd07cdc # v2026.11.4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: json-schema-org/JSON-Schema-Test-Suite
+          ref: b529d5fbf5e200f4723c3a7f895ca1e8aeb07572
+          path: suite
+      - run: |
+          bowtie suite -i localhost/go-jsonschema:${{ steps.lib.outputs.ver }} --dialect ${{ steps.dialect.outputs.dialect }} suite/validation/tests > report.jsonl
+      - if: always()
+        run: |
+          bowtie summary --format json --show failures report.jsonl > summary.json
+          bowtie summary --format markdown --show failures report.jsonl > summary.md
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bowtie-summary
+          path: |
+            report.jsonl
+            summary.json
+            summary.md
+      - run: node csfs/scripts/bowtie-gate.mjs gate --schema-dir csfs/schema report.jsonl
