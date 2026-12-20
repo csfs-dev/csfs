@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// pathRules mirrors validate.mjs's resourceGlobs: file-path shapes relative
-// to a tree root that name a schema $defs entry directly, independent of
+// pathRules mirrors validate.mjs's resource discovery: file-path shapes relative
+// to a tree root that select a schema, independent of
 // the filename-prefix convention conformance/ fixtures use. stages/*.md is
 // deliberately absent: validate.mjs never validates it either.
 var pathRules = []struct {
@@ -15,6 +15,7 @@ var pathRules = []struct {
 	ref     string
 }{
 	{regexp.MustCompile(`(^|/)software-factory\.yaml$`), "root"},
+	{regexp.MustCompile(`(^|/)evidence/.+\.dsse\.json$`), "evidence"},
 	{regexp.MustCompile(`(^|/)agents/[^/]+/agent\.md$`), "agent"},
 	{regexp.MustCompile(`(^|/)triggers/[^/]+/trigger\.md$`), "trigger"},
 	{regexp.MustCompile(`(^|/)evaluators/[^/]+/evaluator\.md$`), "evaluator"},

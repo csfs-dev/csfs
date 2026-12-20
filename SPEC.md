@@ -52,10 +52,12 @@ trials/<suite-slug>/suite.yaml                   # optional; reproducible compar
 trials/<suite-slug>/cases/<case-slug>.yaml       # optional; one pinned comparison case
 scenarios/<suite-slug>/suite.yaml                # optional; holdout acceptance-scenario suite manifest
 scenarios/<suite-slug>/cases/<case-slug>.yaml    # optional; one holdout scenario, hidden from agents
-evidence/**                                      # runtime-written evidence records; not authored by hand
+evidence/**                                      # reserved for runtime-written evidence; not authored by hand
 ```
 
 All paths are relative to the tree root. Symlinks SHOULD NOT be followed when a runtime reads a factory tree.
+
+Validators select `schema/evidence-0.1.schema.json` for every `evidence/**/*.dsse.json` record, including records in nested run directories. Other file selections remain as described by their resource paths.
 
 A directory-derived name (`agents/<name>`, `triggers/<name>`, `environments/<name>`, `webhooks/<name>`) is that resource's identity. Renaming the resource means renaming its path. A field-derived name (`evaluators/<slug>`'s `name`, `trials/<suite-slug>`'s `name`, `scenarios/<suite-slug>`'s `name`) is that resource's display identity; `<slug>` is only a stable filesystem path.
 
