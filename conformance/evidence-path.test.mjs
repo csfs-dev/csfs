@@ -8,5 +8,5 @@ test("conformance validator checks nested evidence records", () => {
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /evidence-path\/evidence\/run-1\/0\.dsse\.json/);
+  assert.match(result.stdout, /  ok   evidence-path\/evidence\/run-1\/0\.dsse\.json  \[evidence\]/);
 });

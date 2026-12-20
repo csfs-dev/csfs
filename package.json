@@ -5,7 +5,7 @@
   "description": "Conformance validator for the Common Software Factory Spec (CSFS) v0.1.",
   "type": "module",
   "scripts": {
-    "validate": "node conformance/validate.mjs",
+    "validate": "node conformance/validate.mjs && node --test conformance/*.test.mjs",
     "check-must-table": "node conformance/check-must-table.mjs"
   },
   "devDependencies": {
