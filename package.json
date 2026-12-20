@@ -1,7 +1,7 @@
 {
   "name": "csfs-conformance",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Conformance validator for the Common Software Factory Spec (CSFS) v0.1.",
   "type": "module",
   "scripts": {

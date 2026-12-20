@@ -7,7 +7,8 @@
 //   2. examples/evidence-record.json: the DSSE envelope against
 //      schema/evidence-0.1.schema.json, its signature against a public key
 //      in conformance/keys/, and its decoded payload against that schema's
-//      $defs/statement (SPEC.md section 7).
+//      $defs/statement (SPEC.md section 7). The same checks cover every
+//      evidence/**/*.dsse.json file in an example factory tree.
 //   3. Every fixture under conformance/valid/ (must pass) and
 //      conformance/invalid/ (must fail) against the schema named by its
 //      filename prefix: "<schemaRef>--description.ext", where schemaRef is
@@ -125,6 +126,25 @@ function walkExampleTree(exampleDir) {
     return;
   }
   check(`${basename(exampleDir)}/software-factory.yaml`, "root", readDoc(factoryPath), true);
+
+  function walkEvidence(dir, relativeDir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, entry.name);
+      const relativePath = `${relativeDir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walkEvidence(p, relativePath);
+      } else if (entry.isFile() && entry.name.endsWith(".dsse.json")) {
+        check(`${basename(exampleDir)}/${relativePath}`, "evidence", readDoc(p), true);
+      }
+    }
+  }
+  const evidenceDir = join(exampleDir, "evidence");
+  try {
+    statSync(evidenceDir);
+    walkEvidence(evidenceDir, "evidence");
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
 
   const resourceGlobs = [
     ["agents", "agent.md", "agent"],

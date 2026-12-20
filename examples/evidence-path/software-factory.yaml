@@ -1,0 +1,10 @@
+csfsVersion: "0.1"
+name: evidence-path-example
+description: The smallest valid CSFS factory tree, one agent and no pipeline.
+
+repositories:
+  - owner: acme-eng
+    name: widget-service
+
+agentDefaults:
+  model: claude-sonnet-4-6

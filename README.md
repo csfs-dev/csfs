@@ -38,7 +38,7 @@ npm install
 npm run validate
 ```
 
-This runs `conformance/validate.mjs`, which validates every file in `examples/` against `schema/csfs-0.1.schema.json` or `schema/evidence-0.1.schema.json`, and checks that every fixture in `conformance/valid/` passes and every fixture in `conformance/invalid/` fails.
+This runs `conformance/validate.mjs`, which validates recognized files in `examples/` against `schema/csfs-0.1.schema.json` or `schema/evidence-0.1.schema.json`, and checks that every fixture in `conformance/valid/` passes and every fixture in `conformance/invalid/` fails. Evidence records at `evidence/**/*.dsse.json` in example factory trees are validated against the evidence schema, including their DSSE signatures and statement payloads.
 
 The validator checks JSON Schema structure only. It does not check the cross-file and execution rules `SPEC.md` states in prose (stage-graph reachability, exactly-one-lead-agent, holdout non-disclosure, and so on) — those require a runtime, which this repository does not ship. See `SPEC.md` §12 (Conformance) for the two conformance levels this leaves open to implementers.
 
@@ -61,6 +61,8 @@ for _, e := range errs {
 ```
 
 A signed evidence record's DSSE signatures are checked against trusted Ed25519 public keys passed with `validator.WithPublicKeys`, loadable from a directory of `*.pub` PEM files (each with a `# keyid: <id>` header, as in `conformance/keys/`) via `validator.LoadPublicKeysDir`. Without a trusted key, a signed evidence file fails closed with a `signature-verification` error.
+
+`ValidateFile` and `ValidateTree` select the evidence schema for `evidence/**/*.dsse.json` paths, including records in nested run directories.
 
 ### CLI
 
